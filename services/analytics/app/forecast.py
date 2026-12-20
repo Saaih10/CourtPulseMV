@@ -54,7 +54,29 @@ def sarima(hist: list[float], h: int) -> list[float]:
         return [float(v) for v in fit.forecast(h)]
 
 
-MODELS: dict[str, Model] = {"lag_blend": lag_blend, "sarima": sarima, BASELINE: seasonal_naive}
+def arima_dow(hist: list[float], h: int) -> list[float]:
+    """ARIMA(1,0,0) errors around a day-of-week profile (regression with ARIMA errors).
+
+    With only a few weeks of history, differencing the series by 7 days (as ``sarima`` does) throws away a week of data and
+    amplifies noise. Estimating the weekly shape directly with seven dummy variables and letting a small AR term absorb the
+    run of busy or quiet days is steadier on short series.
+    """
+    from statsmodels.tsa.statespace.sarimax import SARIMAX
+
+    n = len(hist)
+
+    def dummies(start: int, count: int) -> np.ndarray:
+        idx = np.arange(start, start + count) % 7
+        return np.eye(7)[idx][:, 1:]  # drop one level: the intercept carries it
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = SARIMAX(np.asarray(hist, dtype=float), exog=dummies(0, n), order=(1, 0, 0), trend="c", enforce_stationarity=False)
+        fit = model.fit(disp=False, maxiter=100)
+        return [float(v) for v in fit.forecast(h, exog=dummies(n, h))]
+
+
+MODELS: dict[str, Model] = {"lag_blend": lag_blend, "sarima": sarima, "arima_dow": arima_dow, BASELINE: seasonal_naive}
 
 
 def _clip(v: float) -> float:

@@ -392,7 +392,7 @@ export default function DiscoverPage() {
                     </span>
                   )}
                   <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${court.lat},${court.lng}`}
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${court.lat},${court.lng}`} title="Opens Google Maps in your browser (needs an internet connection)"
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex h-10 items-center gap-1.5 rounded-md border border-line-strong px-3 text-[13px] font-medium hover:bg-subtle"

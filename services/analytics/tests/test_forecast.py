@@ -68,3 +68,34 @@ def test_survives_a_model_that_cannot_be_fitted(monkeypatch):
 def test_short_history_does_not_crash():
     r = fc.run(make_series(n=20), 7, TODAY)
     assert len(r["daily"]) == 7
+
+
+def _weekly_series(days: int = 70, seed: int = 7):
+    """Occupancy with a clear weekday shape, a slow drift and noise, as a list of {"date", "v"}."""
+    from datetime import date, timedelta
+
+    rng = np.random.default_rng(seed)
+    shape = [38, 42, 45, 50, 62, 82, 74]
+    start = date(2026, 9, 1)
+    return [{"date": (start + timedelta(days=i)).isoformat(), "v": float(np.clip(shape[i % 7] + i * 0.05 + rng.normal(0, 4), 0, 100))} for i in range(days)]
+
+
+def test_the_day_of_week_arima_is_a_candidate_with_validation_metrics():
+    out = fc.run(_weekly_series(), 14, "2026-11-10")
+    cand = out["metrics"]["candidates"]
+    assert "arima_dow" in cand
+    assert cand["arima_dow"]["mae"] > 0 and cand["arima_dow"]["rmse"] >= cand["arima_dow"]["mae"]
+
+
+def test_the_day_of_week_arima_beats_the_seasonal_naive_baseline_on_noisy_weekly_data():
+    # The naive baseline repeats last week's noise; a model that learns the weekly shape averages it out.
+    s = [x["v"] for x in _weekly_series()]
+    arima = fc._backtest(fc.arima_dow, s)
+    naive = fc._backtest(fc.seasonal_naive, s)
+    assert arima is not None and naive is not None
+    assert arima["mae"] < naive["mae"] and arima["rmse"] < naive["rmse"]
+
+
+def test_forecasts_stay_between_0_and_100_percent():
+    out = fc.run(_weekly_series(), 30, "2026-11-10")
+    assert all(0 <= d["lo"] <= d["yhat"] <= d["hi"] <= 100 for d in out["daily"])

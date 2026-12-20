@@ -7,6 +7,16 @@ Court booking and analytics for futsal, badminton and turf football in **Malé a
 A 60-second tour of the new features: [docs/walkthrough.gif](docs/walkthrough.gif).
 
 
+## Start it in one command (works offline)
+
+```powershell
+.\scripts\start.ps1          # starts everything in Docker and opens http://localhost:8088
+.\scripts\start.ps1 -Reset   # same, and puts the sample data back as new
+.\scripts\stop.ps1           # stops it (your data is kept)
+```
+
+The first run builds the images and needs the internet once. After that it needs no network at all. Presenting it? See [docs/DEMO_DAY.md](docs/DEMO_DAY.md). Writing it up? See [docs/REPORT_DRAFT.md](docs/REPORT_DRAFT.md).
+
 ## Two ways to run it
 
 **1. The real stack (what the project proposal describes).** React front end, Fastify API, PostgreSQL with a database-level overlap constraint, Redis and BullMQ, and a Python analytics service.
@@ -18,9 +28,9 @@ pnpm api                                  # API on :4000 (migrates and seeds on 
 pnpm dev:real                             # UI on http://localhost:3000, proxying /api to the API
 ```
 
-Or everything in containers: `docker compose up --build`, then open http://localhost:8080.
+Or everything in containers: `docker compose up --build`, then open http://localhost:8088.
 
-Requires Node 20+, pnpm 10 and Docker. Ports: UI 3000 (8080 in containers), API 4000, analytics 8000, PostgreSQL 54329, Redis 6380.
+Requires Node 20+, pnpm 10 and Docker. Ports: UI 3000 (8088 in containers), API 4000, analytics 8000, PostgreSQL 54329, Redis 6380.
 
 **2. The in-browser demo (no server).** The same screens with the backend running inside the page, so the build is one static file.
 
@@ -36,7 +46,7 @@ pnpm build        # writes apps/web/dist/index.html: one self-contained file
 | No double bookings under concurrency | A `GiST` exclusion constraint on `(court_id, tstzrange(start, end, '[)'))` for active bookings. The database refuses an overlapping row, whatever the timing |
 | 15-minute waitlist holds and cascade | A `HELD` booking row, a Redis TTL key and a BullMQ delayed job; on expiry the worker offers the slot to the next ranked player |
 | Live availability | Server-Sent Events fanned out through Redis pub/sub |
-| Forecasting | Python service: seasonal ARIMA, lag blend and a seasonal-naive baseline, validated with rolling-origin folds; a model is used only if it beats the baseline on MAE and RMSE |
+| Forecasting | Python service: seasonal-naive baseline, lag blend and two ARIMA models (weekly-differenced, and day-of-week regressors), validated with rolling-origin folds; a model is used only if it beats the baseline on MAE and RMSE |
 | Recommendations | Python service: item-item collaborative filtering, content and PostGIS distance signals, explanation tags, cold-start handling; falls back to rule-based ranking if the service is slow or down |
 | Passwords and sessions | Argon2id hashes, JWT in an HttpOnly SameSite cookie, lock-out after 5 failures, Redis rate limiting |
 | QR check-in | HMAC-signed passes with a server-side secret, single use enforced by a primary key |

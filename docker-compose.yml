@@ -2,7 +2,7 @@
 #   docker compose up --build          start everything
 #   docker compose up -d db redis      only the data stores (for running the API with `pnpm --filter @courtpulse/api dev`)
 #
-# Ports: web 8080, api 4000, analytics 8000, postgres 54329 (so it does not clash with a local Postgres).
+# Ports: web 8088 (8080 is often taken by a local web server), api 4000, analytics 8000, postgres 54329 (so it does not clash with a local Postgres).
 services:
   db:
     image: postgis/postgis:16-3.4
@@ -63,7 +63,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile.real
-    ports: ['8080:80']
+    ports: ['8088:80']
     depends_on: [api]
 
 volumes:

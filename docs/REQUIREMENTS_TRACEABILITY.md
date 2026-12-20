@@ -25,7 +25,7 @@ Maps each commitment in the **revised project proposal** to what exists, where, 
 | Rate limiting | Done | `@fastify/rate-limit` with Redis | configured in `server.ts` |
 | PWA, responsive | Done | `apps/web` | e2e at four viewports |
 | Frontend on Next.js, charts in Recharts/ECharts, maps in Leaflet | **Not done** | UI is Vite + React with custom SVG charts and map | Planned, see PROGRESS.md |
-| Hosting on Vercel and Railway/Render | Not done | `docker-compose.yml` runs everything locally; deploy files not yet written | Needs the author's accounts |
+| Hosting on Vercel and Railway/Render | Not applicable | The system is built to run locally and offline: `docker compose up` / `scripts/start.ps1` (see `docs/DEMO_DAY.md`) | State the change of plan in the report |
 | GitHub Actions gates | Done | `.github/workflows/ci.yml` | Runs on push |
 
 ## Evaluation plan (proposal section 8)
@@ -34,7 +34,7 @@ Maps each commitment in the **revised project proposal** to what exists, where, 
 | Double-booking rate | 0.0% (1 created, rest 409) | Done | `tests/k6/booking-race.js`, `core.test.ts` |
 | API p95 | < 300 ms | Measured on this machine | `docs/evidence/` (k6 output) |
 | SSE propagation | < 1.5 s | Measured on this machine | `tests/load/sse-propagation.mjs` |
-| Forecast beats naive baseline on MAE and RMSE | lower than baseline | Done, on synthetic history | `forecast.py` chooses a model only if it beats the baseline on both; the response states whether it did |
+| Forecast beats naive baseline on MAE and RMSE | lower than baseline | Done at 6 of 7 facilities, on synthetic history | `forecast.py` chooses a model only if it beats the baseline on both; the Arena stays on the baseline and says so. Table: `docs/REPORT_DRAFT.md` 5.5 |
 | 100% graceful fallback if the AI service times out | 100% | Done | `analytics.test.ts` |
 | Argon2id, HttpOnly sessions, RBAC isolation, OWASP checks | zero unauthorised access | Done (self-assessed) | `docs/SECURITY_CHECKLIST.md` |
 | 100% rejection of expired or replayed QR; valid audit chain | 100% | Done | `admin.test.ts` |

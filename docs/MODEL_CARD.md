@@ -6,7 +6,7 @@ Written so the report claims no more than the system does. The analytics live in
 | --- | --- | --- |
 | Court recommendations | Hybrid: item-item collaborative filtering + content + spatial + habit + preferences | `app/recommend.py` |
 | Cold start | Players with fewer than 3 bookings get a popularity prior and never see history-based tags | `app/recommend.py` |
-| Occupancy forecast | Seasonal ARIMA, lag blend and a seasonal-naive baseline, chosen by rolling validation | `app/forecast.py` |
+| Occupancy forecast | Seasonal-naive baseline, lag blend and two ARIMA models, chosen by rolling validation | `app/forecast.py` |
 | Waitlist priority | Deterministic linear score (wait, reliability, no-show penalty, affinity) | `apps/api/src/domain/waitlist.ts` |
 | Pricing advice | Threshold rule on utilisation with assumed elasticities | `apps/api/src/domain/analytics.ts` |
 | Fallbacks | Rule-based ranking and a TypeScript forecast when the service is slow or down | `apps/api/src/domain/recommend.ts`, `forecast.ts` |
@@ -27,11 +27,13 @@ Plus availability (a full court is ranked lower but offers its nearest free time
 
 ## Forecast
 - Target: daily occupancy (% of open time booked) for a facility's courts.
-- Candidates: `seasonal_naive` (baseline), `lag_blend`, `sarima` = SARIMAX(1,0,1)(1,1,1)₇.
+- Candidates: `seasonal_naive` (baseline), `lag_blend`, `sarima` = SARIMAX(1,0,1)(1,1,1)₇, and `arima_dow` = ARIMA(1,0,0) errors around a day-of-week profile (seven dummy variables). The second ARIMA exists because weekly differencing wastes a week of an eight-week history and was often the worst candidate.
 - Validation: 4 rolling-origin folds of 7 days each. MAE, RMSE and MAPE are reported per candidate.
 - **Selection rule:** a model is used only if it beats the baseline on **both** MAE and RMSE; otherwise the baseline is used and the response says `beatsBaseline: false`. This is the proposal's acceptance criterion, built in.
 - 80% intervals come from the validation errors per step ahead.
 - Results are cached in Redis for ten minutes; **Re-run** refreshes.
+
+**Result (2026-12-20, sample data).** A model beat the baseline on both MAE and RMSE at 6 of 7 facilities, and the day-of-week ARIMA was chosen at three of them; at the Arena the baseline stayed. Per-facility table: [REPORT_DRAFT.md](REPORT_DRAFT.md) section 5.5.
 
 **Limits.** The history is synthetic (the proposal's ethics section allows this where live venue data is sparse). A model that beats the baseline here shows the pipeline works, not that it predicts real demand. With perfectly repeating weeks nothing can beat the baseline, which the tests check.
 

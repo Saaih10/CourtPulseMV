@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+**/.impeccable
+**/__pycache__
+**/.pytest_cache
+.git
+.github
+docs
+tests
+*.log

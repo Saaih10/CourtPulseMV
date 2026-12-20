@@ -203,7 +203,7 @@ function BookingsInner() {
                 <Icon name="download" size={14} />
                 Download .ics
               </a>
-              <a href={links?.google ?? '#'} target="_blank" rel="noopener noreferrer" className="flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-line-strong text-[13px] font-medium hover:bg-subtle">
+              <a href={links?.google ?? '#'} title="Opens Google Calendar in your browser (needs an internet connection)" target="_blank" rel="noopener noreferrer" className="flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-line-strong text-[13px] font-medium hover:bg-subtle">
                 <Icon name="external" size={14} />
                 Google Calendar
               </a>

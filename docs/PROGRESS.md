@@ -1,50 +1,34 @@
-# Progress checkpoint: building the real stack
+# Progress and handoff
 
-Saved so work can resume later. This is the state of the move from the in-browser demo to the stack the revised proposal promises.
+Last updated 2026-12-20. The project runs as a real stack, locally and offline, and as an in-browser demo.
 
-## Done and tested
+## Done and checked
 | Area | State | Proof |
 | --- | --- | --- |
-| PostgreSQL (PostGIS) + `EXCLUDE USING gist` overlap constraint on `tstzrange` | Done | Same slot, partial overlap refused; back-to-back and re-book-after-cancel allowed |
-| Append-only, hash-chained audit log | Done | Trigger refuses edits; a forced edit is caught by verification |
-| Fastify API (auth, courts, bookings, waitlist, admin, reports, simulator, reset) | Done | `apps/api/tests`: 34 integration tests, all passing |
-| Argon2id passwords, HttpOnly JWT cookie, Redis rate limiting, idempotency keys, server-side HMAC QR | Done | `core.test.ts`, `admin.test.ts` |
-| Redis TTL holds + BullMQ (hold expiry cascade, reminders, no-show sweep) | Done | Cascade test through the real worker |
-| SSE over Redis pub/sub | Done | Seen live in the browser |
-| Resend email (logs when no `RESEND_API_KEY`) | Done, untested with a real key | Needs your key |
-| Python FastAPI: SARIMA + baseline forecast, hybrid recommender, cold start, fallback | Done | `services/analytics/tests`: 22 pytest tests; 7 API tests incl. a hanging service |
-| UI runs against the real API (`pnpm dev:real`) | Done | Booked a slot through the UI; DB, outbox, tour progress and audit all agree |
+| Real stack: PostgreSQL + PostGIS exclusion constraint, Redis, BullMQ, Fastify, Python analytics, nginx | Done | `docker compose up` works end to end (page, API proxy, live stream, headers) |
+| One-command start | Done | `scripts/start.ps1`, `scripts/stop.ps1`, `docs/DEMO_DAY.md` |
+| 50-player race on one slot | 1 × 201, 49 × 409, p95 61 ms (target < 300) | `tests/k6/booking-race.js`, `docs/evidence/REAL_STACK_RESULTS.md` |
+| Live-update propagation | p95 29 ms (target < 1.5 s) | `tests/load/sse-propagation.mjs` |
+| Forecast beats the naive baseline | 6 of 7 facilities; the Arena correctly stays on the baseline | `docs/REPORT_DRAFT.md` 5.5 |
+| Tests | 110 unit, 34 API, 25 Python, 38 end to end on the real stack | `pnpm test`, `pnpm api:test`, `pytest`, `E2E_REAL=1 playwright test` |
+| Docs | Rewritten for the real stack | traceability, security, model card, architecture, sprint log, study kit, report draft |
+| Study tooling | SUS and completion scoring, WhatsApp comparison | `docs/study/score.mjs` (tested on made-up data only) |
 
-Concurrency proof: 50 different players booking one slot at once gives 1 booking and 49 conflicts, checked in the table.
+## Not done
+1. **Next.js App Router, Recharts, Leaflet.** The interface is a Vite + React app with its own charts and map. The proposal names those libraries; they are the one stated requirement still unmet. Leaflet would also need map tiles from the internet, which conflicts with the offline goal (a bundled local map would be needed).
+2. **Things only you can do:** the literature review, the usability study and its results, real sprint records, a native-speaker review of the Dhivehi text. A Resend key is optional (without it, email is recorded, not sent).
+3. **Hosting** on Vercel or Railway is intentionally dropped: the project is built to run offline on a laptop.
 
-## Not finished
-1. **Real-mode end-to-end run.** `E2E_REAL=1 pnpm exec playwright test --project=desktop-1440` was started and stopped before finishing. Expect some tests to need adjusting (they were written for the in-browser demo). Then run all four viewports.
-2. **k6 load script**, run against the real API; latency p95 and SSE propagation numbers; refresh `docs/evidence`.
-3. **CI**: GitHub Actions with Postgres and Redis services, API tests, pytest, e2e.
-4. **Docker `web` image** (`apps/web/Dockerfile.real`, referenced by docker-compose.yml but not written) and a full `docker compose up --build` check.
-5. **Next.js App Router migration, Recharts, Leaflet** (the proposal's front-end stack). Large; do last.
-6. **Deployment files** for Vercel and Railway/Render (can prepare; deploying needs your accounts).
-7. **Docs to update** to match the real stack: README, ARCHITECTURE, REQUIREMENTS_TRACEABILITY, SECURITY_CHECKLIST (bcrypt/Argon2id and cookie sessions are now true), MODEL_CARD (ARIMA and collaborative filtering now exist), SCRUM_LOG (restructure to the proposal's seven sprints), USER_STUDY_KIT (add the WhatsApp baseline and SUS ≥ 75, completion ≥ 95% targets).
-8. **Things only you can do**: literature review (15–20 sources), usability study, real sprint records, a Resend API key, hosting accounts.
-
-## How to start it again
-Docker Desktop must be running.
-
+## Start it
 ```powershell
-docker compose up -d db redis analytics     # data stores and the Python service
-pnpm api                                    # API on :4000 (migrates and seeds on first start)
-pnpm dev:real                               # UI on :3000, proxying /api to the API
+.\scripts\start.ps1            # opens http://localhost:8088
+.\scripts\start.ps1 -Reset     # sample data back as new
+.\scripts\stop.ps1
 ```
-
-Tests:
-```powershell
-pnpm api:test                               # API integration tests (needs db, redis, analytics up)
-docker compose run --rm analytics pytest -q # Python tests
-```
-
-The in-browser demo (`pnpm dev`, `pnpm build`) still works and is unchanged.
+For development: `docker compose up -d db redis analytics`, `pnpm api`, `pnpm dev:real` (UI on :3000).
 
 ## Notes
-- The project database is on host port **54329** because a PostgreSQL already runs on this machine at 5433. Redis is on **6380**.
-- `DEMO_ONE_CLICK=1` (default locally) lets the sample roles sign in with no password. Set it to 0 for anything that is not a local demo.
-- Git push needs your GitHub sign-in; the remote `origin` is set to https://github.com/Saaih10/CourtPulseMV.
+- The project database is on host port **54329** (your own PostgreSQL uses 5433), Redis on **6380**, and the containerised site on **8088** (a local Apache already uses 8080).
+- `DEMO_ONE_CLICK=1` lets the sample roles sign in with no password. Turn it off for anything but a local demo.
+- Load tests need `RATE_LIMIT_SCALE=100` and `RATE_LIMIT_MAX=100000` on the API, because they create dozens of accounts from one address.
+- Pushing to GitHub needs your own sign-in; remote `origin` is https://github.com/Saaih10/CourtPulseMV.

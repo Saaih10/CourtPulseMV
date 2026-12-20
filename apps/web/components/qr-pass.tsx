@@ -101,7 +101,7 @@ function PassBody({ booking, onClose, auto }: { booking: Booking; onClose: () =>
             Add .ics
           </a>
           <a
-            href={links?.google ?? '#'}
+            href={links?.google ?? '#'} title="Opens Google Calendar in your browser (needs an internet connection)"
             target="_blank"
             rel="noopener noreferrer"
             aria-disabled={!links}

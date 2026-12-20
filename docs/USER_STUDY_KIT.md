@@ -79,7 +79,13 @@ Give this after the tasks. Each answer is 1 (strongly disagree) to 5 (strongly a
 Add two open questions: *What was the most confusing part?* and *What would you change first?*
 
 ## Results sheet
-Copy `docs/study/results-template.csv` and add one row per participant per task. Then compute:
+Copy `docs/study/results-template.csv` and add one row per participant per task. SUS answers (1 to 5) go in the `answer` column of the `sus` rows. Then run:
+
+```powershell
+node docs/study/score.mjs path\to\your-results.csv
+```
+
+It prints task completion against the 95% target, SUS against 75, and the time saved against the WhatsApp way (W1 compared with P1 for the same participants). It only calculates; with no data it says so. The same figures, worked out by hand:
 
 - **Task completion rate** = tasks completed / tasks attempted (per task and overall).
 - **Mean booking completion time** = average seconds for P1 to P2 (players).
