@@ -255,15 +255,24 @@ export async function adminRoutes(app: FastifyInstance) {
     return { dow, hour, weeks, waitlistDemand: demandN, courts: out };
   });
 
-  const runForecast = async (c: Ctx) => {
+  // Forecasts are cached for ten minutes (a SARIMA fit takes a few seconds). Re-run bypasses the cache and refreshes it.
+  const runForecast = async (c: Ctx, fresh = false) => {
+    const horizon = Math.min(30, Math.max(7, +(c.qs.horizon || c.body.horizon || 14)));
+    const key = `fc:${c.courts.map((x) => x.id).join(',')}:${horizon}`;
+    if (!fresh) {
+      const hit = await redis.get(key);
+      if (hit) return { ...JSON.parse(hit), cached: true };
+    }
     const rows = await loadBookings(c.courts.map((x) => x.id), Date.now() - 58 * DAY, Date.now());
-    return forecast(dailySeries(c.courts, rows, 56), Math.min(30, Math.max(7, +(c.qs.horizon || c.body.horizon || 14))));
+    const out = await forecast(dailySeries(c.courts, rows, 56), horizon);
+    await redis.set(key, JSON.stringify(out), 'EX', out.engine === 'python' ? 600 : 60);
+    return out;
   };
   app.get('/api/admin/forecast', async (req) => runForecast(await ctx(req)));
   app.post('/api/admin/forecast/run', async (req) => {
     const c = await ctx(req);
     void track(c.u.id, 'forecast-run');
-    return runForecast(c);
+    return runForecast(c, true);
   });
 
   // ---------------------------------------------------------------- advisory pricing
@@ -568,7 +577,7 @@ export async function adminRoutes(app: FastifyInstance) {
     await seedDatabase();
     await jobs.obliterate({ force: true });
     await scheduleRecurring();
-    for (const pattern of ['lock:*', 'hold:*', 'kpi-facility:*']) {
+    for (const pattern of ['lock:*', 'hold:*', 'kpi-facility:*', 'fc:*']) {
       const keys = await redis.keys(pattern);
       if (keys.length) await redis.del(...keys);
     }

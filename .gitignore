@@ -8,3 +8,7 @@ test-results
 *.tsbuildinfo
 
 **/.impeccable/config.local.json
+
+__pycache__/
+.pytest_cache/
+*.pyc

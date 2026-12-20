@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { pool, q } from '../src/db.js';
-import { startEvents } from '../src/events.js';
+import { redis, startEvents } from '../src/events.js';
 import { migrate } from '../src/migrate.js';
 import { buildApp } from '../src/server.js';
 import { seedDatabase } from '../src/seed.js';
@@ -15,6 +15,8 @@ export async function boot(opts: { worker?: boolean } = {}): Promise<Ctx> {
   process.env.RATE_LIMIT_MAX = '100000';
   await migrate();
   await seedDatabase();
+  const stale = await redis.keys('fc:*'); // cached forecasts belong to the previous data
+  if (stale.length) await redis.del(...stale);
   if (!started) {
     await startEvents();
     started = true;
