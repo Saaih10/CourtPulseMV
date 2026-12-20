@@ -11,6 +11,7 @@ import { Button, Card, Empty, Modal, Segmented, Skeleton, StatusBadge } from '@/
 import { FacilitiesCourts } from '@/components/catalog';
 import { CheckinAudit } from '@/components/checkin-audit';
 import { api, ApiError } from '@/lib/api';
+import { downloadText } from '@/lib/download';
 import { DOW, fmtMvr } from '@/lib/format';
 import type { Me } from '@/lib/types';
 import { T } from '@/lib/i18n';
@@ -25,6 +26,7 @@ interface Kpis {
   doubleBookingRatePct: number;
   noShowRatePct: number;
   noShowDeltaPts: number;
+  backfill?: { cancelled: number; offered: number; recovered: number; recoveredPct: number };
 }
 interface Cell {
   dow: number;
@@ -266,10 +268,14 @@ export default function AdminPage() {
             ))}
           </select>
         </label>
-        <button onClick={() => setTab('checkin')} className="flex h-10 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-white hover:bg-primary-hover">
-          <Icon name="scan" size={16} />
-          Scanner &amp; audit log
-        </button>
+        <Button
+          onClick={async () => {
+            const ok = await downloadText(`/api/admin/bookings.csv?facilityId=${encodeURIComponent(facilityId)}`, `bookings-${facilityId || 'all'}-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
+            toast(ok ? { kind: 'success', title: 'Bookings report downloaded', body: 'CSV of the last 30 days and the next 14, for this facility.' } : { kind: 'error', title: 'Could not download the report', body: 'Your browser may block downloads in this view.' });
+          }}
+        >
+          <Icon name="download" size={15} /> Export bookings (CSV)
+        </Button>
       </div>
 
       <div role="tablist" aria-label="Operations sections" className="grid grid-cols-5 gap-0.5 border-b border-line sm:flex sm:gap-1">
@@ -300,16 +306,21 @@ export default function AdminPage() {
 
       {tab === 'overview' && (
         <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         {kpis.data ? (
           <>
             <Kpi label="Occupancy (7 days)" value={`${kpis.data.occupancyPct}%`} delta={`${signed(kpis.data.occupancyDeltaPts, ' pts')} vs previous week`} good={kpis.data.occupancyDeltaPts >= 0} icon="chart" />
             <Kpi label="Bookings today" value={`${kpis.data.bookingsToday}`} delta={`${signed(kpis.data.bookingsTodayVsAvg)} vs same weekday average`} good={kpis.data.bookingsTodayVsAvg >= 0} icon="calendarCheck" />
             <Kpi label="Blocked overlaps (7 days)" value={`${kpis.data.conflictsBlocked7d}`} delta={`Double-booking rate ${kpis.data.doubleBookingRatePct.toFixed(1)}%`} good={kpis.data.doubleBookingPairs === 0} icon="shield" />
             <Kpi label="No-show rate (30 days)" value={`${kpis.data.noShowRatePct}%`} delta={`${signed(kpis.data.noShowDeltaPts, ' pts')} vs previous 30 days`} good={kpis.data.noShowDeltaPts <= 0} icon="userX" />
+            {kpis.data.backfill && (
+              <div className="col-span-2 xl:col-span-1">
+                <Kpi label="Cancelled slots recovered (30 days)" value={`${kpis.data.backfill.recovered} of ${kpis.data.backfill.cancelled}`} delta={`${kpis.data.backfill.offered} offered to the waitlist`} good={kpis.data.backfill.recovered > 0 ? true : null} icon="hourglass" />
+              </div>
+            )}
           </>
         ) : (
-          [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[120px]" />)
+          [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-[120px]" />)
         )}
       </div>
         <Card className="relative flex min-w-0 flex-col gap-3 p-4">
@@ -335,7 +346,10 @@ export default function AdminPage() {
                 <span aria-hidden="true" className="inline-block h-3 w-4 rounded-sm" style={{ background: '#E0E7FF', backgroundImage: PRAYER_DOTS, border: '1px dashed #6366F1' }} />
                 Prayer closure (not 0% demand)
               </span>
-              <span>Quiet: 35% or less</span>
+              <span className="flex items-center gap-1">
+                <span aria-hidden="true" className="inline-block h-3 w-4 rounded-sm border border-line" style={{ background: SCALE[1] }} />
+                Quiet: 35% or less
+              </span>
             </div>
           </div>
           {!grid ? (

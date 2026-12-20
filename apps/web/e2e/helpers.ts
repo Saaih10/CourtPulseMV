@@ -5,8 +5,8 @@ export type Role = 'player' | 'facility admin' | 'super admin';
 /** Opens the demo and enters through the one-click role picker. */
 export async function enterAs(page: Page, role: Role) {
   await page.goto('/');
-  const who = role === 'facility admin' ? 'facility admin · hulhumalé' : role;
-  await page.getByRole('button', { name: new RegExp(`Enter as ${who}`) }).click();
+  const who = role === 'facility admin' ? 'admin · hulhumalé' : role;
+  await page.getByRole('button', { name: new RegExp(`Enter as ${who}`, 'i') }).click();
   await expect(page.getByRole('button', { name: /Viewing as/ })).toBeVisible();
 }
 

@@ -211,8 +211,9 @@ export default function DiscoverPage() {
     }
   };
 
-  const freeAtTime = (recRes.data?.results ?? []).filter((r) => r.available).length;
-  const total = recRes.data?.results.length ?? 0;
+  // Count the courts shown in the list: the ranking endpoint leaves out courts with nothing free near the chosen time.
+  const freeAtTime = courts.filter((c) => recs.get(c.id)?.available).length;
+  const total = courts.length;
 
   const dp = dayParts(day);
   const live = stream.status === 'live';
@@ -220,8 +221,8 @@ export default function DiscoverPage() {
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-4">
       <section className="flex min-w-0 flex-col gap-3.5" aria-label="Courts">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[200px] flex-1">
+        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+          <div className="min-w-[200px] flex-1 max-sm:basis-full">
             <h1 className="text-[22px] leading-7 font-semibold tracking-tight"><T>Discover courts</T></h1>
             <p className="tnum mt-0.5 text-[13px] text-ink-2">
               {courtsRes.data ? `${courts.length} ${f.sport ? SPORT_LABEL[f.sport].toLowerCase() : ''} courts` : 'Loading courts'}
@@ -238,10 +239,12 @@ export default function DiscoverPage() {
               onClick={() => setMore((m) => !m)}
               aria-expanded={more}
               aria-haspopup="dialog"
+              aria-label="More filters"
               className="flex h-10 items-center gap-1.5 rounded-md border border-line-strong bg-card px-3 text-[13px] font-medium text-ink-2 hover:text-ink"
             >
               <Icon name="sliders" size={16} />
-              More filters
+              <span aria-hidden="true" className="sm:hidden">Filters</span>
+              <span aria-hidden="true" className="max-sm:hidden">More filters</span>
               {(surface !== 'any' || (f.nearMe && radius !== 12)) && <span className="size-1.5 rounded-full bg-primary" aria-label="filters on" />}
             </button>
             {more && (
@@ -274,7 +277,7 @@ export default function DiscoverPage() {
             )}
           </div>
           <label className="flex h-10 items-center gap-1.5 rounded-md border border-line-strong bg-card px-2.5 text-[13px] text-ink-2">
-            Time
+            <span className="max-sm:sr-only">Time</span>
             <select value={time} onChange={(e) => setTime(e.target.value)} className="tnum bg-transparent font-medium text-ink outline-none">
               {TIMES.map((t) => (
                 <option key={t}>{t}</option>
@@ -293,7 +296,7 @@ export default function DiscoverPage() {
               </strong>{' '}
               {freeAtTime < total ? 'Full courts show the nearest free time instead.' : 'Pick the one that suits you.'}
             </span>
-            <span className="text-xs">{recRes.data.engine === 'ai' ? `AI ${recRes.data.modelVersion}` : 'Offline ranking (the AI service is slow or unavailable)'}</span>
+            <span className="text-xs max-sm:hidden">{recRes.data.engine === 'ai' ? 'Ranked by AI (preview)' : 'Offline ranking (the AI service is slow or unavailable)'}</span>
           </div>
         )}
 
@@ -347,7 +350,7 @@ export default function DiscoverPage() {
                   <span className="tnum flex shrink-0 flex-col items-end gap-0.5">
                     <span className="text-sm font-semibold">{fmtMvr(c.baseRateMvr)}</span>
                     <span className="text-xs text-ink-2">/ hour</span>
-                    <span className={`text-xs font-medium ${c.openSlots === 0 ? 'text-hold-text' : 'text-primary'}`}>{c.openSlots === 0 ? 'Waitlist only' : `${c.openSlots} open`}</span>
+                    <span className={`text-xs font-medium ${c.openSlots === 0 ? 'text-hold-text' : 'text-primary'}`}>{c.openSlots === 0 ? 'Waitlist only' : `${c.openSlots} ${c.openSlots === 1 ? 'slot' : 'slots'} left`}</span>
                   </span>
                 </button>
               );
@@ -447,14 +450,20 @@ export default function DiscoverPage() {
               </div>
             </div>
 
-            <footer className="flex flex-col gap-2.5 border-t border-line bg-subtle p-4 pb-5">
-              <dl className="tnum grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
-                <dt className="text-ink-2">Date</dt>
-                <dd className="text-right font-medium">{`${dp.dow} ${dp.day} ${dp.month}`}</dd>
-                <dt className="text-ink-2">Time</dt>
-                <dd className="text-right font-medium">{slot ? `${fmtTime(slot.start)}–${fmtTime(slot.end)} (${duration} min)` : '—'}</dd>
-                <dt className="text-ink-2">Price</dt>
-                <dd className="text-right font-semibold">{slot ? fmtMvr(slot.priceMvr) : '—'}</dd>
+            <footer className="flex flex-col gap-2 border-t border-line bg-subtle px-4 pt-3 pb-4">
+              <dl className="tnum flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px]">
+                <div className="flex gap-1.5">
+                  <dt className="sr-only">Date</dt>
+                  <dd className="font-medium">{`${dp.dow} ${dp.day} ${dp.month}`}</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="sr-only">Time</dt>
+                  <dd className="font-medium">{slot ? `${fmtTime(slot.start)}–${fmtTime(slot.end)} (${duration} min)` : 'No time selected'}</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="sr-only">Price</dt>
+                  <dd className="font-semibold">{slot ? fmtMvr(slot.priceMvr) : '—'}</dd>
+                </div>
               </dl>
               <p className="flex gap-2 text-xs text-ink-2">
                 <Icon name="shield" size={14} className="mt-px shrink-0 text-primary" />

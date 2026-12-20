@@ -7,7 +7,7 @@ test.describe('player', () => {
   test('books an open slot, gets a signed QR pass and the tour ticks off', async ({ page }) => {
     await enterAs(page, 'player');
     await expect(page.getByRole('heading', { name: 'Discover courts' })).toBeVisible();
-    await expect(page.getByText(/AI hybrid/)).toBeVisible();
+    await expect(page.getByText(/Ranked by AI/)).toBeVisible();
     await openCourt(page, 0);
     await pickDay(page, 3);
     const open = slots(page).filter({ hasText: 'MVR' }).first();
@@ -96,9 +96,9 @@ test.describe('facility admin', () => {
 
   test('a player never sees the admin pages', async ({ page }) => {
     await enterAs(page, 'player');
-    await expect(page.getByRole('link', { name: 'Analytics' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Operations hub' })).toHaveCount(0);
     await switchTo(page, 'Facility admin');
-    await expect(page.getByRole('link', { name: 'Analytics' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Operations hub' }).first()).toBeVisible();
   });
 });
 

@@ -24,8 +24,7 @@ const NAV: NavItem[] = [
   { href: '/', label: 'Discover', icon: 'compass', key: 'd' },
   { href: '/bookings', label: 'My Bookings', icon: 'calendarCheck', key: 'b' },
   { href: '/waitlists', label: 'Waitlists', icon: 'hourglass', key: 'w' },
-  { href: '/admin', label: 'Analytics', icon: 'chart', key: 'a', admin: true },
-  { href: '/admin/checkin', label: 'QR Check-In', icon: 'qr', key: 'c', admin: true },
+  { href: '/admin', label: 'Operations hub', icon: 'chart', key: 'a', admin: true },
 ];
 const SETTINGS: NavItem = { href: '/settings', label: 'Settings', icon: 'sliders', key: 's' };
 
@@ -33,8 +32,8 @@ export const SHORTCUTS: [string, string][] = [
   ['g then d', 'Discover'],
   ['g then b', 'My Bookings'],
   ['g then w', 'Waitlists'],
-  ['g then a', 'Analytics (admins)'],
-  ['g then c', 'QR Check-In (admins)'],
+  ['g then a', 'Operations hub (admins)'],
+  ['g then c', 'Check-in & audit (admins)'],
   ['g then s', 'Settings'],
   ['/', 'Search courts'],
   ['[', 'Collapse or expand the menu'],
@@ -76,7 +75,7 @@ function Rail({ me, collapsed, onToggle, offers }: { me: Me; collapsed: boolean;
         aria-current={on ? 'page' : undefined}
         title={collapsed ? t(n.label) : undefined}
         className={`flex h-10 items-center gap-2.5 rounded-md text-sm font-medium transition-colors ${collapsed ? 'justify-center' : 'px-3'} ${
-          on ? 'bg-nav-active text-white shadow-[inset_3px_0_0_var(--color-accent)]' : 'text-[#CBD5E1] hover:bg-nav-hover hover:text-white'
+          on ? 'bg-nav-active text-white ring-1 ring-accent/40 ring-inset' :'text-[#CBD5E1] hover:bg-nav-hover hover:text-white'
         }`}
       >
         <Icon name={n.icon} className={on ? 'text-accent' : ''} />
@@ -115,25 +114,24 @@ function Rail({ me, collapsed, onToggle, offers }: { me: Me; collapsed: boolean;
           <Icon name="panel" size={16} />
         </button>
       )}
-      {!collapsed && <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-wide text-[#94A3B8] uppercase">Player</p>}
+      {isAdmin && (
+        <>
+          {!collapsed && <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-wide text-[#94A3B8] uppercase">Manage</p>}
+          {link(NAV[3]!)}
+        </>
+      )}
+      {!collapsed ? (
+        <p className={`px-3 pb-1.5 text-[11px] font-semibold tracking-wide text-[#94A3B8] uppercase ${isAdmin ? 'pt-4' : ''}`}>{isAdmin ? 'Book courts' : 'Player'}</p>
+      ) : (
+        isAdmin && <div className="mx-1 my-2 h-px bg-nav-hover" />
+      )}
       {link(NAV[0]!)}
       {link(NAV[1]!)}
       {link(
         NAV[2]!,
         offers > 0 ? <span className="tnum rounded-full bg-hold px-2 py-px text-xs font-semibold text-nav">{offers} offer{offers > 1 ? 's' : ''}</span> : undefined,
       )}
-      {isAdmin && (
-        <>
-          {!collapsed ? (
-            <p className="px-3 pt-4 pb-1.5 text-[11px] font-semibold tracking-wide text-[#94A3B8] uppercase">Facility admin</p>
-          ) : (
-            <div className="mx-1 my-2 h-px bg-nav-hover" />
-          )}
-          {link(NAV[3]!)}
-          {link(NAV[4]!)}
-        </>
-      )}
-      <div className="flex-1" />
+      <div aria-hidden="true" className={`pointer-events-none min-h-0 flex-1 ${collapsed ? '' : 'court-lines'}`} />
       {link(SETTINGS)}
       <div className="my-2 h-px bg-nav-hover" />
       <div className={`flex items-center gap-2.5 p-1.5 ${collapsed ? 'justify-center' : ''}`}>
@@ -176,12 +174,13 @@ function SyncPill() {
         ? 'border-hold-border bg-hold-subtle text-hold-text'
         : 'border-conflict-border bg-conflict-subtle text-conflict-text';
   const dot = status === 'live' ? 'bg-accent' : status === 'connecting' ? 'bg-hold' : 'bg-conflict';
-  const label = status === 'live' ? 'SSE Synced' : status === 'connecting' ? 'Connecting…' : 'Polling · retrying';
+  const label = status === 'live' ? 'Live' : status === 'connecting' ? 'Connecting…' : 'Reconnecting…';
+  const hint = status === 'live' ? 'Availability updates as it changes' : status === 'connecting' ? 'Connecting to live updates' : 'Live updates dropped. Checking again every 15 seconds.';
   return (
-    <div role="status" aria-live="polite" className={`flex h-7 items-center gap-1.5 rounded-full border pr-3 pl-2.5 text-xs font-medium whitespace-nowrap ${style}`}>
-      <span className={`size-2 rounded-full ${dot} ${status === 'live' ? 'shadow-[0_0_0_3px_rgba(16,185,129,0.25)]' : ''}`} />
-      {label}
-      {status === 'live' && agoText && <span className="tnum text-ink-2">{agoText}</span>}
+    <div role="status" aria-live="polite" title={hint} className={`flex h-7 items-center gap-1.5 rounded-full border pr-2.5 pl-2.5 text-xs font-medium whitespace-nowrap sm:pr-3 ${style}`}>
+      <span className={`size-2 shrink-0 rounded-full ${dot} ${status === 'live' ? 'shadow-[0_0_0_3px_rgba(16,185,129,0.25)]' : ''}`} />
+      <span className="max-sm:sr-only">{label}</span>
+      {status === 'live' && agoText && <span className="tnum text-ink-2 max-md:sr-only">{agoText}</span>}
     </div>
   );
 }
@@ -283,7 +282,7 @@ function LangToggle() {
       className="flex h-9 items-center gap-1.5 rounded-md border border-line-strong bg-card px-2.5 text-[13px] font-medium text-ink-2 hover:text-ink"
     >
       <Icon name="globe" size={16} />
-      {lang === 'en' ? 'ދިވެހި' : 'EN'}
+      <span className="max-sm:sr-only">{lang === 'en' ? 'ދިވެހި' : 'EN'}</span>
     </button>
   );
 }
@@ -294,21 +293,14 @@ function TopBar({ onToggleRail }: { onToggleRail: () => void }) {
   const path = usePathname();
   // Island, sport, date and Near Me only mean something while browsing courts.
   const browsing = path === '/';
-  if (!browsing) {
-    return (
-      <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-line bg-card/95 px-4 py-2 backdrop-blur lg:px-5">
-        <div className="flex-1" />
-        <LangToggle />
-        <SyncPill />
-      </header>
-    );
-  }
+  // Other pages have nothing to filter: language and sync status live in the demo bar instead of a row of their own.
+  if (!browsing) return null;
   return (
-    <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center gap-2 border-b border-line bg-card/95 px-4 py-3 backdrop-blur lg:px-5">
+    <header className="z-30 flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-line bg-card/95 px-4 py-2.5 backdrop-blur md:sticky md:top-0 md:min-h-16 md:py-3 lg:px-5">
       <button onClick={onToggleRail} aria-label="Toggle menu" className="hidden size-8 items-center justify-center rounded-md border border-line text-ink-2 hover:bg-subtle">
         <Icon name="panel" size={18} />
       </button>
-      <div role="radiogroup" aria-label="Island" className="flex items-center gap-0.5 rounded-lg bg-canvas p-[3px] pl-2">
+      <div role="radiogroup" aria-label="Island" className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-canvas p-[3px] pl-2">
         <Icon name="pin" size={16} className="mr-1 text-ink-2" />
         {ISLANDS.map((i) => (
           <button
@@ -325,7 +317,7 @@ function TopBar({ onToggleRail }: { onToggleRail: () => void }) {
           </button>
         ))}
       </div>
-      <div aria-label="Sport" role="group" className="flex flex-wrap gap-1.5">
+      <div aria-label="Sport" role="group" className="flex max-w-full gap-1.5 overflow-x-auto max-sm:pb-0.5 sm:flex-wrap">
         {SPORTS.map((s) => {
           const on = f.sport === s.v;
           return (
@@ -343,7 +335,7 @@ function TopBar({ onToggleRail }: { onToggleRail: () => void }) {
           );
         })}
       </div>
-      <div className="flex-1" />
+      <div className="hidden flex-1 sm:block" />
       <DateRange />
       <button
         role="switch"
@@ -355,8 +347,9 @@ function TopBar({ onToggleRail }: { onToggleRail: () => void }) {
         }`}
       >
         <Icon name="locate" size={16} />
-        {t('Near Me')}
-        <span className={`relative inline-block h-4 w-7 rounded-full ${f.nearMe ? 'bg-primary' : 'bg-line-strong'}`}>
+        <span className="max-[400px]:sr-only">{t('Near Me')}</span>
+        {f.nearMe && <Icon name="check" size={14} className="min-[401px]:hidden" />}
+        <span className={`relative inline-block h-4 w-7 rounded-full max-[400px]:hidden ${f.nearMe ? 'bg-primary' : 'bg-line-strong'}`}>
           <span className={`absolute top-0.5 size-3 rounded-full bg-white transition-all ${f.nearMe ? 'left-3.5' : 'left-0.5'}`} />
         </span>
       </button>
@@ -408,6 +401,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function SignedInShell({ me, children }: { me: Me; children: ReactNode }) {
   const router = useRouter();
+  const path = usePathname();
   const toast = useToast();
   const { mutate } = useSWRConfig();
   const stream = useStream();
@@ -442,6 +436,11 @@ function SignedInShell({ me, children }: { me: Me; children: ReactNode }) {
       if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (pending.current === 'g') {
         pending.current = null;
+        if (e.key === 'c' && me.role !== 'USER') {
+          e.preventDefault();
+          router.push('/admin?tab=checkin');
+          return;
+        }
         const target = [...NAV, SETTINGS].find((n) => n.key === e.key);
         if (target) {
           e.preventDefault();
@@ -464,14 +463,25 @@ function SignedInShell({ me, children }: { me: Me; children: ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [router]);
+  }, [router, me.role]);
 
   const offers = wl?.entries.filter((e) => e.status === 'OFFERED').length ?? 0;
   return (
     <div className="flex min-h-dvh">
       <Rail me={me} collapsed={collapsed} onToggle={toggle} offers={offers} />
       <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
-        <DemoBar role={me.role} email={me.email} />
+        <DemoBar
+          role={me.role}
+          email={me.email}
+          trailing={
+            path !== '/' && (
+              <>
+                <LangToggle />
+                <SyncPill />
+              </>
+            )
+          }
+        />
         {!online && (
           <div role="status" className="flex items-center gap-2 border-b border-hold-border bg-hold-subtle px-4 py-2 text-[13px] font-medium text-hold-text lg:px-5">
             <Icon name="alert" size={16} />

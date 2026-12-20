@@ -33,6 +33,7 @@ function seed() {
   S.scans = new Set();
   S.idem = new Map();
   S.locks = new Map();
+  S.notices = [];
   S.done = new Set();
   S.lastKpiFacility = null;
   generate();
@@ -68,7 +69,7 @@ export function installDemo() {
     const idemKey = new Headers(init?.headers).get('idempotency-key') ?? undefined;
     try {
       const [status, data, replay] = await handle(method, url, body, idemKey);
-      return new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'content-type': typeof data === 'string' ? 'text/calendar' : 'application/json', ...(replay ? { 'idempotent-replay': 'true' } : {}) } });
+      return new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'content-type': typeof data !== 'string' ? 'application/json' : url.pathname.endsWith('.csv') ? 'text/csv' : 'text/calendar', ...(replay ? { 'idempotent-replay': 'true' } : {}) } });
     } catch (err) {
       const e = err instanceof HttpErr ? err : new HttpErr(500, 'INTERNAL', String((err as Error)?.message ?? err));
       return new Response(JSON.stringify({ error: { code: e.code, message: e.message } }), { status: e.status, headers: { 'content-type': 'application/json' } });

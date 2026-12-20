@@ -22,6 +22,14 @@ export const ACCOUNTS: Record<string, { id: string; role: string; name: string; 
   'admin.male@courtpulse.mv': { id: 'u-admin-male', role: 'ADMIN', name: 'Hassan Waheed', region: 'MALE' },
   'super@courtpulse.mv': { id: 'u-super', role: 'SUPER_ADMIN', name: 'Mariyam Shifa', region: null },
 };
+/** A message the system would send. The demo has no mail or SMS gateway, so these are shown in an outbox, never sent. */
+export interface Notice {
+  id: string; userId: string; at: number; channel: 'email' | 'sms'; kind: string; to: string; subject: string; body: string;
+  status: 'sent' | 'scheduled'; sendAt?: number;
+}
+export interface Prefs { sport: 'FUTSAL' | 'BADMINTON' | 'TURF_FOOTBALL' | null; window: 'any' | 'morning' | 'afternoon' | 'evening'; maxPrice: number | null }
+export const DEFAULT_PREFS: Prefs = { sport: null, window: 'any', maxPrice: null };
+
 /** The facility admin who looks after a region. */
 export const regionAdmin = (r: RegionId) => Object.values(ACCOUNTS).find((a) => a.role === 'ADMIN' && a.region === r)?.name ?? null;
 
@@ -36,6 +44,11 @@ export const S = {
   scans: new Set<string>(),
   locks: new Map<string, { userId: string; until: number }>(),
   session: null as string | null,
+  notices: [] as Notice[],
+  prefs: new Map<string, Prefs>(),
+  /** Salted password hashes for accounts created through Create account. The built-in sample accounts have none. */
+  creds: new Map<string, { salt: string; hash: string }>(),
+  loginFails: new Map<string, { n: number; until: number }>(),
   seq: 1,
   done: new Set<string>(),
   lastKpiFacility: null as string | null,
@@ -55,6 +68,23 @@ export const demoProgress = () => {
   const role = S.session ? ACCOUNTS[S.session]!.role : 'none';
   return new Set([...S.done].filter((k) => k.startsWith(`${role}:`)).map((k) => k.slice(role.length + 1)));
 };
+
+const WHEN = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Indian/Maldives' });
+export const fmtWhen = (t: number) => WHEN.format(new Date(t));
+
+/**
+ * Queue the messages for one event. Only signed-in app accounts get them (the sample players are not real mailboxes).
+ * Email always; SMS only when `sms` is true. `sendAt` in the future makes the message "scheduled", like a reminder job.
+ */
+export function notify(userId: string, kind: string, subject: string, body: string, o: { sms?: boolean; sendAt?: number } = {}) {
+  const hit = Object.entries(ACCOUNTS).find(([, a]) => a.id === userId);
+  if (!hit) return;
+  const now = Date.now();
+  const status = o.sendAt && o.sendAt > now ? 'scheduled' : 'sent';
+  const base = { userId, at: now, kind, subject, body, status: status as Notice['status'], ...(o.sendAt ? { sendAt: o.sendAt } : {}) };
+  S.notices.push({ id: `n${S.seq++}`, channel: 'email', to: hit[0], ...base });
+  if (o.sms) S.notices.push({ id: `n${S.seq++}`, channel: 'sms', to: '+960 7•• ••••', ...base, body: body.length > 140 ? `${body.slice(0, 137)}…` : body });
+}
 
 export const ref = () => {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

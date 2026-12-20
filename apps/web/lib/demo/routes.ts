@@ -5,7 +5,7 @@ import { slotTimeline } from './timeline';
 import { simulateBusyFriday } from './scenario';
 import { DAY, HOUR, J, MIN, dowOf, hm, iso, localDate, localMin, localToUtc, sha256 } from './core';
 import { COURTS, Court, FAC, FRI_FROM, FRI_TO, ISLAND_CENTER, PLAYERS, REGIONS, RegionId, SURFACES, courtById, facById, regionOf } from './catalog';
-import { ACCOUNTS, Booking, Entry, HttpErr, ME, S, ACTIVE, audit, inScope, index, me, need, needAdmin, overlaps, pushB, ref, regionAdmin, scopeOf, track, uid, verifyAudit } from './state';
+import { ACCOUNTS, Booking, DEFAULT_PREFS, Entry, HttpErr, ME, S, ACTIVE, audit, fmtWhen, inScope, index, me, need, needAdmin, notify, overlaps, pushB, ref, regionAdmin, scopeOf, track, uid, verifyAudit } from './state';
 import { availability } from './events';
 import { bookingView, dist, priceFor, templates } from './views';
 import { expireHold, playerOf, redistribute } from './waitlist';
@@ -15,6 +15,8 @@ import { generatePricing } from './pricing';
 import { QR_SECRET, b64, signQr, unb64 } from './qr';
 
 // ---------------------------------------------------------------- router
+const MAX_FAILS = 5;
+const DEMO_PASSWORD = 'demo1234';
 const IDEMPOTENT = [/^\/api\/bookings$/, /^\/api\/bookings\/[^/]+\/cancel$/, /^\/api\/waitlist\/[^/]+\/claim$/, /^\/api\/admin\/walk-in$/];
 
 /**
@@ -48,14 +50,65 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
     const u = need();
     return [200, { user: { id: u.id, email: u.email, name: u.name, role: u.role, completedCount: ME.completed, noShowCount: ME.noShows, facilityIds: u.facilities, region: u.region } }];
   }
-  if (p === '/api/auth/login' && method === 'POST') {
-    const email = String(body.email ?? '').toLowerCase();
-    if (!ACCOUNTS[email]) throw new HttpErr(401, 'UNKNOWN_ACCOUNT', 'Pick one of the demo accounts');
+  const startSession = (email: string, registered: boolean) => {
     S.session = email;
     ME.id = ACCOUNTS[email]!.id;
     ME.name = ACCOUNTS[email]!.name;
     ME.email = email;
+    ME.completed = registered ? 0 : 22; // a new account has no show-up history yet
+    ME.noShows = 0;
+  };
+  if (p === '/api/auth/login' && method === 'POST') {
+    const email = String(body.email ?? '').trim().toLowerCase();
+    // One message for "no such account" and "wrong password", so the form can't be used to find accounts.
+    const bad = () => new HttpErr(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+    const fail = S.loginFails.get(email);
+    if (fail && fail.n >= MAX_FAILS && fail.until > Date.now()) throw new HttpErr(429, 'TOO_MANY_ATTEMPTS', 'Too many failed sign-ins. Try again in a few minutes.');
+    const acct = ACCOUNTS[email];
+    if (!acct) throw bad();
+    const cred = S.creds.get(email);
+    const given = body.password == null ? null : String(body.password);
+    // Created accounts always need their password. The built-in sample accounts also sign in with one click (no password).
+    const ok = cred ? given != null && sha256(cred.salt + given) === cred.hash : given == null || given === DEMO_PASSWORD;
+    if (!ok) {
+      S.loginFails.set(email, { n: (fail && fail.until > Date.now() ? fail.n : 0) + 1, until: Date.now() + 5 * MIN });
+      throw bad();
+    }
+    S.loginFails.delete(email);
+    startSession(email, !!cred);
     return [200, { user: { email } }];
+  }
+  if (p === '/api/auth/register' && method === 'POST') {
+    const name = String(body.name ?? '').trim().replace(/\s+/g, ' ');
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    if (name.length < 2 || name.length > 60) throw new HttpErr(400, 'NAME_INVALID', 'Enter your name (2 to 60 characters)');
+    if (email.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new HttpErr(400, 'EMAIL_INVALID', 'Enter a valid email address');
+    if (password.length < 8 || password.length > 100 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) throw new HttpErr(400, 'PASSWORD_WEAK', 'Use at least 8 characters with a letter and a number');
+    if (ACCOUNTS[email]) throw new HttpErr(409, 'EMAIL_TAKEN', 'An account with this email already exists. Sign in instead.');
+    const salt = uid();
+    ACCOUNTS[email] = { id: `u-${uid()}`, role: 'USER', name, region: null };
+    S.creds.set(email, { salt, hash: sha256(salt + password) });
+    startSession(email, true);
+    notify(ACCOUNTS[email]!.id, 'WELCOME', 'Welcome to CourtPulse', `Hi ${name}, your account is ready. Find a court, book a slot, and show your QR pass at the desk.`);
+    return [201, { user: { email } }];
+  }
+  if (p === '/api/notifications') {
+    need();
+    return [200, { simulated: true, notifications: S.notices.filter((n) => n.userId === ME.id).sort((a, b) => b.at - a.at).slice(0, 60).map((n) => ({ ...n, at: iso(n.at), sendAt: n.sendAt ? iso(n.sendAt) : null })) }];
+  }
+  if (p === '/api/preferences') {
+    need();
+    if (method === 'PUT') {
+      const sport = body.sport ?? null;
+      const win = body.window ?? 'any';
+      const max = body.maxPrice == null || body.maxPrice === '' ? null : Number(body.maxPrice);
+      if (sport !== null && !['FUTSAL', 'BADMINTON', 'TURF_FOOTBALL'].includes(sport)) throw new HttpErr(400, 'SPORT_INVALID', 'Choose futsal, badminton or turf football');
+      if (!['any', 'morning', 'afternoon', 'evening'].includes(win)) throw new HttpErr(400, 'WINDOW_INVALID', 'Choose morning, afternoon, evening or any time');
+      if (max !== null && (!Number.isFinite(max) || max < 50 || max > 5000)) throw new HttpErr(400, 'PRICE_INVALID', 'Budget must be between MVR 50 and 5,000');
+      S.prefs.set(ME.id, { sport, window: win, maxPrice: max });
+    }
+    return [200, { preferences: S.prefs.get(ME.id) ?? DEFAULT_PREFS }];
   }
   if (p === '/api/auth/logout') {
     S.session = null;
@@ -119,6 +172,7 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
     const prices = pool.map((c) => c.rate).sort((a, b) => a - b);
     const med = prices[Math.floor(prices.length / 2)] ?? 1;
     const dow = dowOf(date);
+    const pref = (S.session && S.prefs.get(ME.id)) || DEFAULT_PREFS;
     const results = pool
       .map((c) => {
         const f = facById.get(c.facilityId)!;
@@ -135,8 +189,14 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
         const habit = c.id === 'c-arena-2' && dow === 2 && hh === 20;
         const familiar = c.facilityId === 'f-arena';
         const avail = ok ? 1 : 0.45;
-        const score = 0.3 * avail + 0.25 * (d == null ? 0.5 : Math.exp(-d / 2.5)) + 0.25 * (familiar ? 0.8 : 0.35) * c.pop + 0.1 * (habit ? 1 : 0) + 0.1 * Math.max(0, Math.min(1, 1 - (c.rate - med) / med));
+        // The player's saved preferences (Settings) nudge the ranking and explain themselves in the reasons.
+        const likesSport = !!pref.sport && c.sport === pref.sport;
+        const inWindow = pref.window === 'any' || (pref.window === 'morning' ? hh < 12 : pref.window === 'afternoon' ? hh >= 12 && hh < 17 : hh >= 17);
+        const inBudget = pref.maxPrice != null && c.rate <= pref.maxPrice;
+        const score = 0.3 * avail + 0.25 * (d == null ? 0.5 : Math.exp(-d / 2.5)) + 0.25 * (familiar ? 0.8 : 0.35) * c.pop + 0.1 * (habit ? 1 : 0) + 0.1 * Math.max(0, Math.min(1, 1 - (c.rate - med) / med)) + 0.12 * (likesSport ? 1 : 0) + 0.08 * (pref.window !== 'any' && inWindow ? 1 : 0) + 0.06 * (inBudget ? 1 : 0);
         const reasons: string[] = [];
+        if (likesSport) reasons.push('Your preferred sport');
+        if (inBudget) reasons.push('Within your budget');
         if (!ok && alt) reasons.push(`Free at ${alt} instead`);
         if (habit) reasons.push(`Matches your Tue 20:00 futsal history`);
         else if (c.id === 'c-arena-2') reasons.push('You play here often');
@@ -176,6 +236,7 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
     b.status = 'CANCELLED';
     audit({ type: 'user', name: u.name }, 'STATUS_CANCELLED', b.courtId, b.id, { ref: b.ref, from: 'CONFIRMED', to: 'CANCELLED' });
     availability(b.courtId, b.start, b.end, 'RELEASED');
+    notify(b.userId, 'BOOKING_CANCELLED', `Booking cancelled: ${courtById.get(b.courtId)!.name}, ${fmtWhen(b.start)}`, `Your booking ${b.ref} was cancelled and the slot has been offered to the waitlist.`);
     setTimeout(() => redistribute(b.courtId, b.start, b.end, 'CANCELLED'), 400);
     track('cancelled');
     return [200, { booking: bookingView(b) }];
@@ -229,8 +290,10 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
   }
   if (p === '/api/waitlist' && method === 'POST') {
     const u = need();
-    const c = courtById.get(body.courtId)!;
+    const c = typeof body.courtId === 'string' ? courtById.get(body.courtId) : undefined;
+    if (!c) throw new HttpErr(404, 'NOT_FOUND', 'Court not found');
     const start = Date.parse(body.start);
+    if (!Number.isFinite(start)) throw new HttpErr(400, 'INVALID_SLOT', 'Choose a valid start time');
     const end = start + (body.durationMinutes === 90 ? 90 : 60) * MIN;
     const holder = overlaps(c.id, start, end);
     if (!holder) throw new HttpErr(409, 'SLOT_AVAILABLE', 'This slot is free — book it directly instead');
@@ -270,6 +333,7 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
     e.status = 'CLAIMED';
     audit({ type: 'user', name: u.name }, 'STATUS_CONFIRMED', b.courtId, b.id, { ref: b.ref, from: 'HELD', to: 'CONFIRMED' });
     availability(b.courtId, b.start, b.end, 'BOOKED');
+    notify(b.userId, 'BOOKING_CONFIRMED', `Booking confirmed: ${courtById.get(b.courtId)!.name}, ${fmtWhen(b.start)}`, `You claimed the waitlist slot. Booking ${b.ref} is confirmed for ${fmtWhen(b.start)}. Pay ${b.price} MVR at the desk.`, { sms: true });
     track('offer-claimed');
     return [200, { booking: bookingView(b) }];
   }
@@ -459,7 +523,39 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
       }
       const r1 = (n: number) => Math.round(n * 1000) / 10;
       const blocked = S.audit.filter((a) => a.event === 'CONFLICT_BLOCKED' && a.courtId && ids.has(a.courtId)).length;
-      return [200, { occupancyPct: r1(tw / cap), occupancyDeltaPts: r1((tw - lw) / cap), bookingsToday: today, bookingsTodayVsAvg: 3, conflictsBlocked7d: blocked, doubleBookingPairs: 0, doubleBookingRatePct: 0, noShowRatePct: r1(att ? ns / att : 0), noShowDeltaPts: r1((att ? ns / att : 0) - (attP ? nsP / attP : 0)) }];
+      // Backfill: cancelled slots in the last 30 days, how many were offered to the waitlist, and how many were claimed.
+      // "Recovered" means the cancelled slot was booked again by someone else (through the waitlist, or directly after the release).
+      const cancelledList = S.bookings.filter((b) => ids.has(b.courtId) && b.status === 'CANCELLED' && b.source !== 'WAITLIST' && b.start >= now - 30 * DAY);
+      const cancelled = cancelledList.length;
+      const offered = S.audit.filter((a) => a.event === 'WAITLIST_OFFERED' && a.courtId && ids.has(a.courtId) && a.at >= now - 30 * DAY).length;
+      const rebooked = new Set(S.bookings.filter((b) => ids.has(b.courtId) && b.status !== 'CANCELLED' && b.status !== 'EXPIRED').map((b) => `${b.courtId}|${b.start}`));
+      const recovered = cancelledList.filter((b) => rebooked.has(`${b.courtId}|${b.start}`)).length;
+      return [200, { occupancyPct: r1(tw / cap), occupancyDeltaPts: r1((tw - lw) / cap), bookingsToday: today, bookingsTodayVsAvg: 3, conflictsBlocked7d: blocked, doubleBookingPairs: 0, doubleBookingRatePct: 0, noShowRatePct: r1(att ? ns / att : 0), noShowDeltaPts: r1((att ? ns / att : 0) - (attP ? nsP / attP : 0)), backfill: { cancelled, offered, recovered, recoveredPct: cancelled ? Math.min(100, Math.round((recovered / cancelled) * 100)) : 0 } }];
+    }
+    if (p === '/api/admin/bookings.csv') {
+      // Booking report for the admin's facilities. Cells that start with = + - @ are prefixed so a spreadsheet won't run them as formulas.
+      const now = Date.now();
+      const from = q.from && /^\d{4}-\d{2}-\d{2}$/.test(q.from) ? q.from : localDate(now - 30 * DAY);
+      const to = q.to && /^\d{4}-\d{2}-\d{2}$/.test(q.to) ? q.to : localDate(now + 14 * DAY);
+      if (from > to) throw new HttpErr(400, 'RANGE_INVALID', 'The start date must be on or before the end date');
+      const ids = new Set(courts.map((c) => c.id));
+      const cell = (v: unknown) => {
+        const s = String(v ?? '');
+        const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+        return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+      };
+      const rows = S.bookings
+        .filter((b) => ids.has(b.courtId) && localDate(b.start) >= from && localDate(b.start) <= to)
+        .sort((a, b) => a.start - b.start)
+        .map((b) => {
+          const c = courtById.get(b.courtId)!;
+          const f = facById.get(c.facilityId)!;
+          return [b.ref, f.name, c.name, c.sport, localDate(b.start), hm(localMin(b.start)), hm(localMin(b.end)), (b.end - b.start) / MIN, b.status, b.source, b.price, b.guestName ?? playerOf(b.userId).name, iso(b.createdAt)];
+        });
+      audit({ type: 'admin', name: u.name }, 'REPORT_EXPORTED', null, null, { report: 'bookings', facility_id: fid ?? 'all in scope', from, to, rows: rows.length });
+      track('report-exported');
+      const head = ['reference', 'facility', 'court', 'sport', 'date', 'start', 'end', 'minutes', 'status', 'source', 'price_mvr', 'player', 'created_at'];
+      return [200, [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')];
     }
     if (p === '/api/admin/heatmap') return [200, heatmap(courts, +(q.weeks || 8))];
     if (p === '/api/admin/heatmap/cell') {
@@ -538,9 +634,15 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
       const parts = String(body.token ?? '').trim().split('.');
       if (parts.length !== 3 || parts[0] !== 'cp1') return fail(400, 'MALFORMED', 'Not a CourtPulse pass');
       if (sha256(QR_SECRET + parts[1]).slice(0, 43) !== parts[2]) return fail(400, 'BAD_SIGNATURE', 'Pass signature is invalid');
-      const pl = JSON.parse(unb64(parts[1]!));
-      if (pl.exp * 1000 < Date.now() - 30_000) return fail(410, 'EXPIRED', 'Pass code expired — ask the player to reopen their pass');
-      const b = S.bookings.find((x) => x.id === pl.bid)!;
+      let pl: J;
+      try {
+        pl = JSON.parse(unb64(parts[1]!));
+      } catch {
+        return fail(400, 'MALFORMED', 'Not a CourtPulse pass');
+      }
+      if (!(pl.exp * 1000 >= Date.now() - 30_000)) return fail(410, 'EXPIRED', 'Pass code expired — ask the player to reopen their pass');
+      const b = S.bookings.find((x) => x.id === pl.bid);
+      if (!b) return fail(404, 'NOT_FOUND', 'No booking matches this pass');
       if (!inScope(scope, courtById.get(b.courtId)!.facilityId)) return fail(403, 'WRONG_FACILITY', 'This booking is for a different facility', b);
       if (S.scans.has(pl.jti)) return fail(409, 'REPLAYED', 'This pass code was already scanned', b);
       S.scans.add(pl.jti);

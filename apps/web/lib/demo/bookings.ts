@@ -2,7 +2,7 @@
 // One place that creates a booking, so online bookings, front-desk walk-ins and the scenario
 // simulator all go through the same overlap check, audit entry and live event.
 import { courtById } from './catalog';
-import { HttpErr, audit, index, overlaps, pushB, ref, S, uid } from './state';
+import { HttpErr, audit, fmtWhen, index, notify, overlaps, pushB, ref, S, uid } from './state';
 import { availability } from './events';
 import { priceFor, rulesUsed, templates } from './views';
 import { DAY, MIN, iso, localDate } from './core';
@@ -31,6 +31,7 @@ export const HORIZON_DAYS = 14;
 export function createBooking(o: NewBooking) {
   const c = courtById.get(o.courtId);
   if (!c) throw new HttpErr(404, 'NOT_FOUND', 'Court not found');
+  if (!Number.isFinite(o.start)) throw new HttpErr(400, 'INVALID_SLOT', 'Choose a valid start time');
   const dur = o.durationMinutes;
   const end = o.start + dur * MIN;
   const now = Date.now();
@@ -54,5 +55,10 @@ export function createBooking(o: NewBooking) {
     ref: b.ref, status, source: o.source, price_mvr: b.price, rate_snapshot_mvr: b.price, rate_rules: rulesUsed(c, o.start, dur), base_rate_mvr: c.rate, ...(o.guestName ? { guest: o.guestName } : {}), ...(o.guestPhone ? { guest_phone: `••• ${o.guestPhone.slice(-4)}` } : {}),
   });
   availability(c.id, b.start, b.end, 'BOOKED');
+  if (o.source === 'DIRECT') {
+    const when = fmtWhen(b.start);
+    notify(o.userId, 'BOOKING_CONFIRMED', `Booking confirmed: ${c.name}, ${when}`, `Your booking ${b.ref} is confirmed for ${when} (${dur} min). Pay ${b.price} MVR at the desk. Show your QR pass at check-in.`, { sms: true });
+    notify(o.userId, 'BOOKING_REMINDER', `Reminder: ${c.name} in 1 hour`, `Your booking ${b.ref} starts at ${when}. Check-in opens 15 minutes before.`, { sendAt: b.start - 60 * MIN });
+  }
   return b;
 }

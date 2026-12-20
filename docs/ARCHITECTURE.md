@@ -37,6 +37,20 @@ Slots sit on a fixed hourly grid from 07:00, so on Fridays the 11:30–13:30 pra
 | Forecast | Two models (lag blend, seasonal naive); the one with the lower MAE over a 4-fold rolling-origin backtest is used, and the backtest is shown in the admin hub; MAE, RMSE, MAPE and 80% intervals |
 | Pricing | Utilisation per 2-hour band over 8 weeks; ≥ 85% suggests up to +20%, ≤ 35% up to −20%; elasticity −0.6 / −1.4; approval creates a rate rule (`id`, `approvedAt`); the narrowest matching window wins, ties go to the latest approval; a booking snapshots its price and the audit payload records `rate_snapshot_mvr`, `rate_rules` and `base_rate_mvr`. Approvals apply to new bookings only |
 
+## Accounts, notifications, preferences and reports
+
+| Area | Behaviour |
+| --- | --- |
+| Accounts | `POST /api/auth/register` validates name, email and password, stores a salted SHA-256 hash in `S.creds` (never the password), and signs the player in. `POST /api/auth/login` needs the password for created accounts; the built-in sample accounts also sign in with no password. Wrong password and unknown email return the same 401. Five failures lock the email for five minutes (429) |
+| Notifications | `notify()` in `state.ts` queues an email, and an SMS for urgent events, when a booking is confirmed or cancelled, a waitlist slot is offered, or a hold expires. A booking also queues a reminder marked *scheduled* for one hour before the start. Read with `GET /api/notifications`. A real system would hand these to a mail and SMS gateway |
+| Preferences | `PUT /api/preferences` (sport, time of day, budget) is validated and added to the recommendation score with matching reasons |
+| Report | `GET /api/admin/bookings.csv` is scoped to the admin's facilities and a date range, neutralises formula characters, and writes a `REPORT_EXPORTED` audit entry |
+| Backfill | `/api/admin/kpis` returns `backfill`: cancelled slots in 30 days, waitlist offers, and cancelled slots that were booked again |
+
+## Evidence and tests
+
+`lib/demo/__tests__/` holds the Vitest suites: `api`, `rules`, `hardening`, `catalog` (the rules), `security` (access control, authentication, input validation, QR integrity, tamper evidence), `features` (report, outbox, accounts, preferences, backfill) and `evidence` (concurrency and latency). `pnpm evidence` runs the last one; set `EVIDENCE_WRITE=1` to refresh `docs/evidence/RESULTS.md`. The backend is in-process, so these show the rules hold under a burst of requests, not that a database does.
+
 ## Demo-only helpers
 
 - **Guided tour** (`components/demo-guide.tsx`): five steps per role, ticked by real actions reported from the backend.

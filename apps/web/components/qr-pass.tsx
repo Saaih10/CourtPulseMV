@@ -123,7 +123,7 @@ function PassBody({ booking, onClose, auto }: { booking: Booking; onClose: () =>
               }
             }}
           >
-            {copied ? 'Pass code copied — paste it on QR Check-In' : 'Copy pass code'}
+            {copied ? 'Pass code copied — paste it on Check-in & audit' : 'Copy pass code'}
           </Button>
         )}
         <Button variant="primary" size="lg" className="w-full" onClick={onClose}>

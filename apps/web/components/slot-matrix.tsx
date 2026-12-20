@@ -39,8 +39,12 @@ function sub(s: Slot, selected: boolean): string {
   }
 }
 
-export function SlotMatrix({ slots, selected, onSelect, large = false }: { slots: Slot[]; selected: string | null; onSelect: (s: Slot) => void; large?: boolean }) {
+export function SlotMatrix({ slots: all, selected, onSelect, large = false }: { slots: Slot[]; selected: string | null; onSelect: (s: Slot) => void; large?: boolean }) {
   const t = useT();
+  // Times that have already passed are folded into one line so the open times are what you see first.
+  const [showPast, setShowPast] = useState(false);
+  const pastCount = all.filter((s) => s.state === 'EXPIRED').length;
+  const slots = showPast ? all : all.filter((s) => s.state !== 'EXPIRED');
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const enabled = (s: Slot) => !(s.state === 'EXPIRED' || s.state === 'LOCKED' || s.state === 'YOURS' || s.state === 'HELD');
   // Roving tabindex: one tab stop for the whole grid, arrow keys move inside it.
@@ -66,6 +70,13 @@ export function SlotMatrix({ slots, selected, onSelect, large = false }: { slots
     e.preventDefault();
   };
   return (
+    <div className="flex flex-col gap-1.5">
+      {pastCount > 0 && (
+        <button type="button" onClick={() => setShowPast((v) => !v)} aria-expanded={showPast} className="flex h-9 items-center justify-between rounded-md border border-dashed border-line-strong px-3 text-[13px] text-ink-2 hover:bg-subtle">
+          <span>{showPast ? t('Hide times that have passed') : `${pastCount} ${t('earlier times have passed')}`}</span>
+          <Icon name="chevronDown" size={14} className={showPast ? 'rotate-180' : ''} />
+        </button>
+      )}
     <div role="listbox" aria-label={t('Time slots')} className="grid grid-cols-3 gap-1.5">
       {slots.map((s, i) => {
         const isSel = selected === s.start;
@@ -98,6 +109,7 @@ export function SlotMatrix({ slots, selected, onSelect, large = false }: { slots
           </button>
         );
       })}
+    </div>
     </div>
   );
 }

@@ -8,11 +8,12 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "evidence": "vitest run lib/demo/__tests__/evidence.test.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.2.6",
     "@fontsource-variable/noto-sans-thaana": "^5.3.1",
+    "@fontsource-variable/onest": "^5.3.2",
     "html5-qrcode": "^2.3.9",
     "qrcode": "^1.5.4",
     "react": "19.1.1",

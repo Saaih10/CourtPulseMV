@@ -1,7 +1,7 @@
 
 // Demo-only chrome: a slim bar with the signed-in role, a role switcher, a guided checklist and a reset.
 import { useRouter } from '@/lib/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSWRConfig } from 'swr';
 import { api } from '@/lib/api';
 import { DEMO_ACCOUNTS, demoProgress, resetDemo } from '@/lib/demo';
@@ -39,7 +39,7 @@ export const STEPS: Record<Role, Step[]> = {
     { id: 'cancelled', title: 'Cancel a booking', hint: 'Cancelling frees the slot and offers it to the next player in line.', go: '/bookings', goLabel: 'My Bookings' },
   ],
   ADMIN: [
-    { id: 'heatmap-cell', title: 'Inspect a busy hour', hint: 'Click any cell in the heat map to see each court’s bookings, cancellations and no-shows.', go: '/admin', goLabel: 'Analytics' },
+    { id: 'heatmap-cell', title: 'Inspect a busy hour', hint: 'Click any cell in the heat map to see each court’s bookings, cancellations and no-shows.', go: '/admin', goLabel: 'Operations hub' },
     { id: 'forecast-run', title: 'Re-run the forecast', hint: 'Open the Forecast tab, press Re-run and check the model’s MAE and RMSE.', go: '/admin?tab=forecast', goLabel: 'Forecast tab' },
     { id: 'price-decided', title: 'Decide on a price change', hint: 'Pricing is advisory: approve or dismiss a suggestion on the Pricing suggestions tab.', go: '/admin?tab=pricing', goLabel: 'Pricing tab' },
     { id: 'checked-in', title: 'Check in a player', hint: 'On Check-in & audit, press “Use a sample pass” to scan a player who is arriving now.', go: '/admin?tab=checkin', goLabel: 'Check-in tab' },
@@ -47,8 +47,8 @@ export const STEPS: Record<Role, Step[]> = {
     { id: 'audit-verified', title: 'Verify the audit log', hint: 'Every change is hash-chained. On Check-in & audit, press Verify now to check nothing was altered.', go: '/admin?tab=checkin', goLabel: 'Check-in tab' },
   ],
   SUPER_ADMIN: [
-    { id: 'facility-switched', title: 'Switch facility', hint: 'You can see every facility in both regions. Pick another one from the Facility menu.', go: '/admin', goLabel: 'Analytics' },
-    { id: 'heatmap-cell', title: 'Inspect a busy hour', hint: 'Click a heat-map cell to drill into each court.', go: '/admin', goLabel: 'Analytics' },
+    { id: 'facility-switched', title: 'Switch facility', hint: 'You can see every facility in both regions. Pick another one from the Facility menu.', go: '/admin', goLabel: 'Operations hub' },
+    { id: 'heatmap-cell', title: 'Inspect a busy hour', hint: 'Click a heat-map cell to drill into each court.', go: '/admin', goLabel: 'Operations hub' },
     { id: 'pricing-generated', title: 'Generate pricing suggestions', hint: 'On the Pricing suggestions tab, ask for fresh suggestions from the last 8 weeks of bookings.', go: '/admin?tab=pricing', goLabel: 'Pricing tab' },
     { id: 'checked-in', title: 'Check in a player', hint: 'On the Check-in & audit tab, use a sample pass at any facility.', go: '/admin?tab=checkin', goLabel: 'Check-in tab' },
     { id: 'catalog-changed', title: 'Add a facility or court', hint: 'On the Facilities & courts tab, add a facility in either region, or edit a court’s rate and hours.', go: '/admin?tab=catalog', goLabel: 'Courts tab' },
@@ -81,7 +81,7 @@ export function useSignInAs() {
   };
 }
 
-export function DemoBar({ role, email }: { role: Role; email?: string }) {
+export function DemoBar({ role, email, trailing }: { role: Role; email?: string; trailing?: ReactNode }) {
   const router = useRouter();
   const toast = useToast();
   const { mutate } = useSWRConfig();
@@ -176,7 +176,7 @@ export function DemoBar({ role, email }: { role: Role; email?: string }) {
           )}
         </div>
         <div ref={tourRef} className="relative">
-          <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="tour-panel" className="flex h-8 items-center gap-2 rounded-md px-2 font-medium text-ink-2 hover:bg-subtle hover:text-ink">
+          <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="tour-panel" className="flex h-8 shrink-0 items-center gap-2 rounded-md px-2 font-medium whitespace-nowrap text-ink-2 hover:bg-subtle hover:text-ink">
             <Icon name="sparkles" size={15} />
             <span className="max-sm:sr-only"><T>Guided tour</T></span>
             <span className="tnum rounded bg-canvas px-1.5 text-xs">
@@ -248,19 +248,20 @@ export function DemoBar({ role, email }: { role: Role; email?: string }) {
               }
             }}
             title="Runs a busy Friday evening through the real booking, waitlist, audit and pricing code"
-            className="flex h-8 items-center gap-1.5 rounded-md border border-line-strong px-2.5 font-medium hover:bg-subtle disabled:opacity-60"
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-line-strong px-2.5 font-medium whitespace-nowrap hover:bg-subtle disabled:opacity-60"
           >
             <Icon name="calendarCheck" size={15} />
             <span className="max-sm:sr-only">{simBusy ? <T>Simulating…</T> : <T>Simulate busy Friday</T>}</span>
           </button>
         )}
+        {trailing && <div className="ml-auto flex items-center gap-1.5 sm:gap-2">{trailing}</div>}
         <button
           onClick={async () => {
             resetDemo();
             await mutate(() => true);
             toast({ kind: 'info', title: 'Demo reset', body: 'Sample data and tour progress are back to the start.' });
           }}
-          className="ml-auto flex h-8 min-w-10 items-center justify-center gap-1.5 rounded-md px-2 font-medium text-ink-2 hover:bg-subtle hover:text-ink"
+          className={`${trailing ? '' : 'ml-auto'} flex h-8 min-w-10 items-center justify-center gap-1.5 rounded-md px-2 font-medium text-ink-2 hover:bg-subtle hover:text-ink`}
         >
           <Icon name="refresh" size={15} />
           <span className="max-sm:sr-only"><T>Reset</T></span>

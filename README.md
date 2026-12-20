@@ -20,9 +20,16 @@ pnpm preview      # serves the build on http://localhost:3000
 
 `apps/web/dist/index.html` works from any static host, a shared drive or a sandboxed frame. With Docker: `docker build -f apps/web/Dockerfile -t courtpulse-demo . && docker run -p 8080:80 courtpulse-demo`.
 
+## What this is, and what it is not
+
+A **local college prototype**. The user interface calls `/api/*` and opens a live event stream exactly as it would against a real server, but a sample-data backend inside the page answers. That means:
+
+- **Real in the demo:** the booking rules (no double bookings, 409 on overlap), waitlist with 15-minute holds, signed single-use QR passes, the hash-chained audit log, forecasting, pricing advice, accounts with salted password hashes, a simulated notification outbox, CSV reports.
+- **Not real:** there is no database, no server, no email or SMS gateway and no cloud hosting. State resets when the page reloads. Read [docs/MODEL_CARD.md](docs/MODEL_CARD.md) for what the "AI" does, and [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) for how each requirement in the proposal maps to the code, with its limits.
+
 ## What you can do
 
-The first screen is a role picker. Pick a role with one click; switch role any time from the bar at the top.
+The first screen offers sign in, create account, or a one-click role picker. Pick a role with one click; switch role any time from the bar at the top. A created account is a player and needs its password to sign in; the sample roles need none.
 
 | Role | Sample person | Try |
 | --- | --- | --- |
@@ -49,6 +56,12 @@ The first screen is a role picker. Pick a role with one click; switch role any t
 - **Offline and error states:** an offline banner pauses booking; failed loads show a message with **Try again**.
 - **Dhivehi (preview):** the globe button in the top bar switches navigation, headings, key buttons and status labels to Dhivehi with right-to-left layout. These strings have not been reviewed by a native speaker; anything untranslated stays in English.
 - Calendar export downloads an `.ics` file; Google Calendar opens in a new tab.
+- **Accounts:** create an account (name, email, a password with 8+ characters including a letter and a number) or sign in. Passwords are stored as salted hashes; five wrong attempts lock the account for five minutes; the error never says whether the email exists.
+- **Notifications outbox (simulated):** Settings shows every email and text the system would send for a booking, cancellation, waitlist offer, expired hold, plus a scheduled one-hour reminder. Nothing is actually sent.
+- **Preferences:** Settings lets a player set a favourite sport, usual time of day and budget. Discover ranks matching courts higher and says why.
+- **Bookings report:** admins export a facility's bookings as CSV (last 30 days and the next 14). Each export is written to the audit log.
+- **Backfill metric:** the Operations hub shows how many cancelled slots in the last 30 days were booked again, and how many waitlist offers went out.
+- **Evidence for the evaluation plan:** `pnpm evidence` runs the concurrency test (50 players, one slot: 1 booked, 49 refused, 0 overlaps) and measures API latency. Results are in [docs/evidence/RESULTS.md](docs/evidence/RESULTS.md). The security checks are mapped in [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md).
 
 ## Sample data
 
@@ -62,7 +75,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). In short: the real UI calls `/
 
 ```bash
 pnpm typecheck
-pnpm test                  # Vitest: 62 tests on the demo rules and API (conflicts, caps, 14-day horizon, idempotency, rate-rule precedence, reference check-in, waitlist cascade, QR, canonical audit chain, forecast, pricing, hold clock)
+pnpm test                  # Vitest: 92 tests on the demo rules and API (conflicts, caps, 14-day horizon, idempotency, rate-rule precedence, reference check-in, waitlist cascade, QR, canonical audit chain, forecast, pricing, hold clock) plus security, accounts, outbox, CSV, concurrency and latency checks
 pnpm build && pnpm e2e    # Playwright: role flows, walk-in, simulator, keyboard, offline and error states, Dhivehi, plus 4 viewports
 ```
 
