@@ -15,7 +15,7 @@ Last updated 2026-12-20. The project runs as a real stack, locally and offline, 
 | Study tooling | SUS and completion scoring, WhatsApp comparison | `docs/study/score.mjs` (tested on made-up data only) |
 
 ## Not done
-1. **Next.js App Router, Recharts, Leaflet.** The interface is a Vite + React app with its own charts and map. The proposal names those libraries; they are the one stated requirement still unmet. Leaflet would also need map tiles from the internet, which conflicts with the offline goal (a bundled local map would be needed).
+1. **Next.js App Router, Recharts, Leaflet: deliberately not used.** The interface is a Vite + React app with its own SVG chart and island map. Reasons: the system must run offline (Leaflet needs internet map tiles), the existing versions are accessible and keyboard-operable, and a framework change would add risk without any benefit offline. This is a stated deviation from the proposal; if your supervisor needs the libraries named, Recharts can replace `components/charts.tsx` and Leaflet (with a bundled local island layer instead of tiles) can replace `components/court-map.tsx` without touching the rest of the app.
 2. **Things only you can do:** the literature review, the usability study and its results, real sprint records, a native-speaker review of the Dhivehi text. A Resend key is optional (without it, email is recorded, not sent).
 3. **Hosting** on Vercel or Railway is intentionally dropped: the project is built to run offline on a laptop.
 

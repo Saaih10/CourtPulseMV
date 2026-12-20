@@ -122,7 +122,7 @@ Informed consent text is in the study kit; no real financial data is used (payme
 - Forecasts and recommendations are validated on **synthetic** data.
 - All timings are from one laptop with the load generator on the same machine.
 - Email is only sent with a Resend key and an internet connection; otherwise it is recorded in the in-app outbox. SMS is only ever recorded.
-- The proposal names Next.js, Recharts and Leaflet; the interface is a Vite and React single-page app with its own charts and map, which does the same job offline.
+- **Deviation from the proposal:** it names Next.js, Recharts and Leaflet. The interface is a Vite and React single-page app with a hand-built SVG chart and island map. Justification: the system must run offline (Leaflet needs internet map tiles), the SVG versions are keyboard and screen-reader accessible, and the demo builds into a single file. Say this in the report as a reasoned design decision.
 - Hosting on Vercel and Railway is not used, by design: the system is built to run locally and offline.
 - No independent security test; no multi-factor sign-in.
 - The sample roles can sign in with one click for demonstration (`DEMO_ONE_CLICK`); turn it off for anything else.

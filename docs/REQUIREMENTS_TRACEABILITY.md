@@ -24,7 +24,7 @@ Maps each commitment in the **revised project proposal** to what exists, where, 
 | Argon2id hashing, HttpOnly JWT sessions | Done | `auth.ts` | `core.test.ts` |
 | Rate limiting | Done | `@fastify/rate-limit` with Redis | configured in `server.ts` |
 | PWA, responsive | Done | `apps/web` | e2e at four viewports |
-| Frontend on Next.js, charts in Recharts/ECharts, maps in Leaflet | **Not done** | UI is Vite + React with custom SVG charts and map | Planned, see PROGRESS.md |
+| Frontend on Next.js, charts in Recharts/ECharts, maps in Leaflet | **Deliberately different** | Vite + React single-page app; hand-built SVG chart (`components/charts.tsx`) and island map (`components/court-map.tsx`) | Reason: the system must run offline. Leaflet needs map tiles from the internet, so the map would be blank offline; the SVG versions work offline, are keyboard and screen-reader accessible, and let the demo build into one file. A framework change would also add a server runtime and put the 38 end-to-end tests at risk. State this in the report as a justified deviation |
 | Hosting on Vercel and Railway/Render | Not applicable | The system is built to run locally and offline: `docker compose up` / `scripts/start.ps1` (see `docs/DEMO_DAY.md`) | State the change of plan in the report |
 | GitHub Actions gates | Done | `.github/workflows/ci.yml` | Runs on push |
 
