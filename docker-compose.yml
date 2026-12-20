@@ -1,0 +1,71 @@
+# CourtPulse MV: the full stack on one machine.
+#   docker compose up --build          start everything
+#   docker compose up -d db redis      only the data stores (for running the API with `pnpm --filter @courtpulse/api dev`)
+#
+# Ports: web 8080, api 4000, analytics 8000, postgres 54329 (so it does not clash with a local Postgres).
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: courtpulse
+      POSTGRES_PASSWORD: courtpulse
+      POSTGRES_DB: courtpulse
+    ports: ['54329:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U courtpulse -d courtpulse']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports: ['6380:6379']
+    volumes: ['redisdata:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  analytics:
+    build: ./services/analytics
+    ports: ['8000:8000']
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgres://courtpulse:courtpulse@db:5432/courtpulse
+      REDIS_URL: redis://redis:6379
+      ANALYTICS_URL: http://analytics:8000
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-dev-only-change-me}
+      QR_SECRET: ${QR_SECRET:-dev-only-qr-secret-dev-only-qr-secret}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-CourtPulse <onboarding@resend.dev>}
+      DEMO_ONE_CLICK: ${DEMO_ONE_CLICK:-1}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      PORT: '4000'
+    ports: ['4000:4000']
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      analytics: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile.real
+    ports: ['8080:80']
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  redisdata:
