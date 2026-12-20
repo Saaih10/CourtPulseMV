@@ -133,7 +133,7 @@ export function DemoBar({ role, email, trailing }: { role: Role; email?: string;
   return (
     <>
       <div className="flex flex-nowrap items-center gap-x-1.5 border-b border-line bg-card px-2.5 py-1.5 text-[13px] sm:gap-x-3 sm:px-4 lg:px-5">
-        <span className="shrink-0 rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-semibold text-primary"><T>Demo</T></span>
+        <span className="shrink-0 rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-semibold text-primary max-[420px]:hidden"><T>Demo</T></span>
         <div ref={menuRef} className="relative">
           <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} className="flex h-8 whitespace-nowrap items-center gap-1.5 rounded-md border border-line-strong px-2.5 font-medium hover:bg-subtle">
             <Icon name={ROLE_ICON[role]} size={15} />
@@ -228,7 +228,7 @@ export function DemoBar({ role, email, trailing }: { role: Role; email?: string;
           )}
         </div>
         {next && (
-          <button onClick={() => router.push(next.go)} title={next.hint} className="hidden h-8 min-w-0 items-center gap-1 truncate rounded-md px-2 text-ink-2 hover:bg-subtle hover:text-ink lg:flex">
+          <button onClick={() => router.push(next.go)} title={next.hint} className="hidden h-8 min-w-0 items-center gap-1 truncate rounded-md px-2 text-ink-2 hover:bg-subtle hover:text-ink xl:flex">
             <span className="text-ink-3">Next:</span> <strong className="truncate font-semibold text-ink">{next.title}</strong> <span aria-hidden="true">→</span>
           </button>
         )}

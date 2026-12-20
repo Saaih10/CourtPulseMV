@@ -177,10 +177,10 @@ function SyncPill() {
   const label = status === 'live' ? 'Live' : status === 'connecting' ? 'Connecting…' : 'Reconnecting…';
   const hint = status === 'live' ? 'Availability updates as it changes' : status === 'connecting' ? 'Connecting to live updates' : 'Live updates dropped. Checking again every 15 seconds.';
   return (
-    <div role="status" aria-live="polite" title={hint} className={`flex h-7 items-center gap-1.5 rounded-full border pr-2.5 pl-2.5 text-xs font-medium whitespace-nowrap sm:pr-3 ${style}`}>
+    <div role="status" aria-live="polite" title={hint} className={`flex h-7 items-center gap-1.5 rounded-full border pr-2.5 pl-2.5 text-xs font-medium whitespace-nowrap sm:pr-3 ${status === 'live' ? 'max-sm:hidden' : ''} ${style}`}>
       <span className={`size-2 shrink-0 rounded-full ${dot} ${status === 'live' ? 'shadow-[0_0_0_3px_rgba(16,185,129,0.25)]' : ''}`} />
       <span className="max-sm:sr-only">{label}</span>
-      {status === 'live' && agoText && <span className="tnum text-ink-2 max-md:sr-only">{agoText}</span>}
+      {status === 'live' && agoText && <span className="tnum text-ink-2 max-xl:sr-only">{agoText}</span>}
     </div>
   );
 }

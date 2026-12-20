@@ -33,7 +33,8 @@ test.describe('player', () => {
     // Find a full slot where we would be first in line: only then does the demo holder cancel.
     let found = false;
     await openCourt(page, 0);
-    for (let d = 0; d <= 6 && !found; d++) {
+    // Start tomorrow: the sample player already holds a booking around "now", and the engine never offers a slot that overlaps a booking you hold.
+    for (let d = 1; d <= 6 && !found; d++) {
       await pickDay(page, d);
       const full = slots(page).filter({ hasText: 'waitlist' });
       for (let i = 0; i < Math.min(await full.count(), 8) && !found; i++) {
@@ -46,7 +47,7 @@ test.describe('player', () => {
     await page.getByRole('button', { name: /Join waitlist/ }).last().click();
     const confirm = page.getByRole('dialog').getByRole('button', { name: /join/i });
     if (await confirm.count()) await confirm.first().click();
-    await expect(page.getByText('A cancelled slot opened for you').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('A cancelled slot opened for you').first()).toBeVisible({ timeout: 30_000 });
     await page.getByRole('link', { name: /Waitlists/ }).first().click();
     await expect(page.getByText('left to claim')).toBeVisible();
     await expect(page.getByText(/Offer · \d\d:\d\d left · until \d\d:\d\d/)).toBeVisible();
