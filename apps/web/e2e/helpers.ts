@@ -4,6 +4,11 @@ export type Role = 'player' | 'facility admin' | 'super admin';
 
 /** Opens the demo and enters through the one-click role picker. */
 export async function enterAs(page: Page, role: Role) {
+  // Against the real stack the database is shared, so every test starts from freshly seeded sample data.
+  if (process.env.E2E_REAL) {
+    const r = await page.request.post('/api/demo/reset');
+    expect(r.ok(), 'demo reset').toBe(true);
+  }
   await page.goto('/');
   const who = role === 'facility admin' ? 'admin · hulhumalé' : role;
   await page.getByRole('button', { name: new RegExp(`Enter as ${who}`, 'i') }).click();

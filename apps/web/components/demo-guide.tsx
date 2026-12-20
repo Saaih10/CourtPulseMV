@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSWRConfig } from 'swr';
 import { api } from '@/lib/api';
 import { DEMO_ACCOUNTS, demoProgress, resetDemo } from '@/lib/demo';
+import { REAL } from '@/lib/mode';
 import { Icon, type IconName } from './icons';
 import { useToast } from './providers';
 import { Button, Modal } from './ui';
@@ -58,15 +59,34 @@ export const STEPS: Record<Role, Step[]> = {
 
 export const ROLE_ICON: Record<Role, IconName> = { USER: 'users', ADMIN: 'chart', SUPER_ADMIN: 'shield' };
 
+/** Which guided-tour steps this account has really done. Demo mode reads the in-page backend; real mode asks the server. */
 export function useDemoProgress(role: Role) {
-  const [done, setDone] = useState<Set<string>>(() => demoProgress());
+  const [done, setDone] = useState<Set<string>>(() => (REAL ? new Set() : demoProgress()));
+  const [ready, setReady] = useState(!REAL);
   useEffect(() => {
-    setDone(demoProgress());
-    const on = () => setDone(demoProgress());
+    let alive = true;
+    const load = async () => {
+      if (!REAL) return setDone(demoProgress());
+      try {
+        const r = await api<{ steps: string[] }>('/api/demo/progress');
+        if (alive) {
+          setDone(new Set(r.steps));
+          setReady(true);
+        }
+      } catch {
+        if (alive) setReady(true);
+      }
+    };
+    setReady(!REAL);
+    void load();
+    const on = () => void load();
     window.addEventListener('cp-demo', on);
-    return () => window.removeEventListener('cp-demo', on);
+    return () => {
+      alive = false;
+      window.removeEventListener('cp-demo', on);
+    };
   }, [role]);
-  return done;
+  return { done, ready };
 }
 
 export function useSignInAs() {
@@ -86,7 +106,7 @@ export function DemoBar({ role, email, trailing }: { role: Role; email?: string;
   const toast = useToast();
   const { mutate } = useSWRConfig();
   const signInAs = useSignInAs();
-  const done = useDemoProgress(role);
+  const { done, ready } = useDemoProgress(role);
   const steps = STEPS[role];
   const count = steps.filter((s) => done.has(s.id)).length;
   const [open, setOpen] = useState(false);
@@ -99,15 +119,22 @@ export function DemoBar({ role, email, trailing }: { role: Role; email?: string;
   // A finished step gets a short confirmation.
   const seen = useRef(new Set(done));
   useEffect(() => {
-    seen.current = new Set(demoProgress());
+    seen.current = new Set(REAL ? [] : demoProgress());
   }, [role]);
+  const first = useRef(true);
   useEffect(() => {
+    // In real mode the first answer from the server is what was already done: remember it silently.
+    if (REAL && ready && first.current) {
+      first.current = false;
+      seen.current = new Set(done);
+      return;
+    }
     for (const s of steps)
       if (done.has(s.id) && !seen.current.has(s.id)) {
         seen.current.add(s.id);
         toast({ kind: 'success', title: `Done: ${s.title}`, body: count === steps.length ? 'That’s the full tour for this role. Try another role from the bar at the top.' : undefined });
       }
-  }, [done, steps, toast, count]);
+  }, [done, steps, toast, count, ready]);
 
   useEffect(() => {
     if (!menu) return;
@@ -257,7 +284,11 @@ export function DemoBar({ role, email, trailing }: { role: Role; email?: string;
         {trailing && <div className="ml-auto flex items-center gap-1.5 sm:gap-2">{trailing}</div>}
         <button
           onClick={async () => {
-            resetDemo();
+            if (REAL) {
+              await api('/api/demo/reset', { method: 'POST' });
+              first.current = true;
+              window.dispatchEvent(new CustomEvent('cp-demo', { detail: 'reset' }));
+            } else resetDemo();
             await mutate(() => true);
             toast({ kind: 'info', title: 'Demo reset', body: 'Sample data and tour progress are back to the start.' });
           }}

@@ -14,7 +14,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 interface Prefs { sport: 'FUTSAL' | 'BADMINTON' | 'TURF_FOOTBALL' | null; window: 'any' | 'morning' | 'afternoon' | 'evening'; maxPrice: number | null }
-interface Notice { id: string; at: string; channel: 'email' | 'sms'; kind: string; to: string; subject: string; body: string; status: 'sent' | 'scheduled'; sendAt: string | null }
+interface Notice { id: string; at: string; channel: 'email' | 'sms'; kind: string; to: string; subject: string; body: string; status: 'sent' | 'scheduled' | 'logged' | 'failed'; sendAt: string | null }
 
 const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Indian/Maldives' }).format(new Date(iso));
 
@@ -68,15 +68,15 @@ function Preferences() {
 
 /** The messages the system would send. The demo has no mail or SMS gateway, so nothing leaves the browser. */
 function Outbox() {
-  const { data } = useSWR<{ notifications: Notice[] }>('/api/notifications', { refreshInterval: 4000 });
+  const { data } = useSWR<{ notifications: Notice[]; simulated?: boolean }>('/api/notifications', { refreshInterval: 4000 });
   const list = data?.notifications ?? [];
   return (
     <Card className="flex flex-col gap-3 p-4 lg:col-span-2">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="flex-1 text-base font-semibold">Notifications outbox</h2>
-        <span className="rounded-full bg-hold-subtle px-2 py-0.5 text-xs font-medium text-hold-text">Simulated: nothing is sent</span>
+        <span className="rounded-full bg-hold-subtle px-2 py-0.5 text-xs font-medium text-hold-text">{data?.simulated === false ? 'Email through Resend' : 'Simulated: nothing is sent'}</span>
       </div>
-      <p className="text-[13px] text-ink-2">Every booking, cancellation, waitlist offer and reminder queues an email, and a text for the urgent ones. A real deployment would hand these to a mail and SMS gateway.</p>
+      <p className="text-[13px] text-ink-2">Every booking, cancellation, waitlist offer and reminder queues an email, and a text for the urgent ones. Real email is sent through Resend when a key is configured; texts are always recorded only.</p>
       {list.length === 0 ? (
         <p className="rounded-md border border-dashed border-line-strong p-4 text-[13px] text-ink-2">Nothing yet. Book a court or join a waitlist and the messages appear here.</p>
       ) : (
@@ -91,7 +91,7 @@ function Outbox() {
                   {n.subject} <span className="ml-1 text-xs font-medium text-ink-3">{n.channel === 'email' ? 'Email' : 'SMS'} to {n.to}</span>
                 </p>
                 <p className="text-[13px] text-ink-2">{n.body}</p>
-                <p className="tnum text-xs text-ink-3">{n.status === 'scheduled' && n.sendAt ? `Scheduled for ${when(n.sendAt)}` : `Sent ${when(n.at)}`}</p>
+                <p className="tnum text-xs text-ink-3">{n.status === 'scheduled' && n.sendAt ? `Scheduled for ${when(n.sendAt)}` : `${n.status === 'logged' ? 'Recorded' : n.status === 'failed' ? 'Failed' : 'Sent'} ${when(n.at)}`}</p>
               </div>
             </li>
           ))}

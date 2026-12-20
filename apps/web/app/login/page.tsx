@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useSWRConfig } from 'swr';
 import { useRouter } from '@/lib/navigation';
 import { api, ApiError } from '@/lib/api';
+import { REAL } from '@/lib/mode';
 import { Icon, LogoMark } from '@/components/icons';
 import { DEMO_ACCOUNTS } from '@/lib/demo';
 import { ROLE_ICON, STEPS, acctLabel, useSignInAs } from '@/components/demo-guide';
@@ -66,7 +67,7 @@ function AccountForm() {
       <button type="submit" disabled={busy} className="flex h-11 items-center justify-center rounded-md bg-primary text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-70">
         {busy ? 'Please wait…' : mode === 'up' ? 'Create account' : 'Sign in'}
       </button>
-      <p className="text-xs text-ink-2">Accounts and bookings are saved in this browser for the rest of the day, or until you press Reset. The sample roles below need no password.</p>
+      <p className="text-xs text-ink-2">{REAL ? 'Accounts live in the database; passwords are stored as Argon2id hashes and sessions use an HttpOnly cookie. The sample roles below need no password in this local demo.' : 'Accounts and bookings are saved in this browser for the rest of the day, or until you press Reset. The sample roles below need no password.'}</p>
     </form>
   );
 }
@@ -122,7 +123,7 @@ function DemoLogin() {
             </button>
           ))}
         </div>
-        <p className="mt-6 text-[13px] text-[#94A3B8]">Sample data only. Everything runs and is saved in this browser. Press Reset in the demo bar to start over.</p>
+        <p className="mt-6 text-[13px] text-[#94A3B8]">{REAL ? 'Sample data only, stored in your own local database. Press Reset in the demo bar to start over.' : 'Sample data only. Everything runs and is saved in this browser. Press Reset in the demo bar to start over.'}</p>
       </div>
     </main>
   );

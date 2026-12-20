@@ -9,7 +9,8 @@ export default defineConfig({
   base: './',
   plugins: [react(), viteSingleFile()],
   resolve: { alias: [{ find: /^@\//, replacement: path.join(__dirname, '/') }] },
-  server: { port: 3000 },
-  preview: { port: 3000 },
+  // In real mode (VITE_BACKEND=real) /api goes to the Fastify API; in demo mode nothing leaves the page.
+  server: { port: 3000, proxy: { '/api': { target: process.env.API_URL ?? 'http://127.0.0.1:4000', changeOrigin: false } } },
+  preview: { port: 3000, proxy: { '/api': { target: process.env.API_URL ?? 'http://127.0.0.1:4000', changeOrigin: false } } },
   build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 100_000_000, chunkSizeWarningLimit: 5000 },
 });

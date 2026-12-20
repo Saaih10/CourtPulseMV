@@ -14,6 +14,7 @@ import { forecast } from '../domain/forecast.js';
 import { CourtRow, Rule, getCourt, priceFor, templates } from '../domain/pricing.js';
 import { track } from '../domain/track.js';
 import { expireHold, priority, redistribute } from '../domain/waitlist.js';
+import { env } from '../env.js';
 import { newRef, seedDatabase } from '../seed.js';
 import { jobs, scheduleRecurring } from '../queue.js';
 import { DAY, FRI_FROM, FRI_TO, HOUR, J, MIN, addDays, dowOf, hm, iso, localDate, localMin, localToUtc } from '../time.js';
@@ -573,7 +574,8 @@ export async function adminRoutes(app: FastifyInstance) {
 
   // Puts the sample data back as new (the demo bar's Reset). Everyone's guided-tour progress is cleared with it.
   app.post('/api/demo/reset', async (req) => {
-    need(req);
+    // Open in a local demo (one-click roles on). Anywhere else, only a super admin may wipe the data.
+    if (!env.demoOneClick && need(req).role !== 'SUPER_ADMIN') throw new HttpErr(403, 'FORBIDDEN', 'Only a super admin can reset the data');
     await seedDatabase();
     await jobs.obliterate({ force: true });
     await scheduleRecurring();

@@ -14,7 +14,13 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
-  webServer: { command: 'pnpm exec vite preview --port 3100 --strictPort', url: 'http://localhost:3100', reuseExistingServer: true },
+  // E2E_REAL=1 runs the same tests against the real stack: the dev server in real mode, proxying to the API on :4000
+  // (start the API and docker compose up -d db redis analytics first). Without it, the in-browser demo build is tested.
+  webServer: {
+    command: process.env.E2E_REAL ? 'pnpm exec vite --mode real --port 3100 --strictPort' : 'pnpm exec vite preview --port 3100 --strictPort',
+    url: 'http://localhost:3100',
+    reuseExistingServer: true,
+  },
   use: { baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3100', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'desktop-1440', use: { ...devices['Desktop Chrome'], channel, viewport: { width: 1440, height: 900 } } },

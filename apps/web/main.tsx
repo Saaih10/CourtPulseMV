@@ -34,6 +34,7 @@ import Settings from './app/(app)/settings/page';
 import Login from './app/login/page';
 import { useLoc } from '@/lib/router';
 import { restoreDemo } from '@/lib/demo';
+import { REAL } from '@/lib/mode';
 
 const PAGES: Record<string, () => React.ReactElement> = {
   '/': () => <Discover />,
@@ -56,7 +57,7 @@ function App() {
 }
 
 async function boot() {
-  await restoreDemo(); // pick up today's saved state before anything reads it
+  if (!REAL) await restoreDemo(); // demo mode: pick up today's saved state before anything reads it
   createRoot(document.getElementById('root')!).render(
   <Providers>
     <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">Skip to content</a>

@@ -5,11 +5,12 @@ import { fetcher } from '@/lib/api';
 import { localDate } from '@/lib/format';
 import type { Island, Sport } from '@/lib/types';
 import { installDemo } from '@/lib/demo';
+import { REAL } from '@/lib/mode';
 import { LangProvider } from '@/lib/i18n';
 
 // CourtPulse MV runs as a self-contained demo: /api/* and the live stream are served
 // in the browser from sample data (see lib/demo.ts). There is no server build.
-if (typeof window !== 'undefined') installDemo();
+if (typeof window !== 'undefined' && !REAL) installDemo();
 
 /* ------------------------------------------------------------------ filters */
 export interface Filters {
@@ -113,7 +114,7 @@ export interface AvailabilityEvent {
 }
 export interface UserEvent {
   userId: string;
-  kind: 'WAITLIST_OFFER' | 'WAITLIST_OFFER_EXPIRED' | 'BOOKING_UPDATED' | 'BOOKING_NO_SHOW';
+  kind: 'WAITLIST_OFFER' | 'WAITLIST_OFFER_EXPIRED' | 'BOOKING_UPDATED' | 'BOOKING_NO_SHOW' | 'DEMO_STEP';
   data: Record<string, string>;
   at: string;
 }
@@ -162,6 +163,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
       es.addEventListener('user', (m) => {
         setLastSyncAt(Date.now());
         const ev = JSON.parse((m as MessageEvent).data) as UserEvent;
+        // A guided-tour step the server recorded: tell the demo bar so it can tick the step off.
+        if (ev.kind === 'DEMO_STEP') window.dispatchEvent(new CustomEvent('cp-demo', { detail: ev.data.step }));
         userL.current.forEach((fn) => fn(ev));
       });
       es.onerror = () => {

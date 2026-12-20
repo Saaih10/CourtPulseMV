@@ -9,6 +9,10 @@
   },
   "scripts": {
     "dev": "pnpm --filter @courtpulse/web dev",
+    "dev:real": "pnpm --filter @courtpulse/web dev:real",
+    "api": "pnpm --filter @courtpulse/api start",
+    "api:test": "pnpm --filter @courtpulse/api test",
+    "stack": "docker compose up -d db redis analytics",
     "build": "pnpm --filter @courtpulse/web build",
     "preview": "pnpm --filter @courtpulse/web preview",
     "typecheck": "pnpm --filter @courtpulse/web typecheck",
