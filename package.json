@@ -1,0 +1,18 @@
+{
+  "name": "courtpulse-mv",
+  "private": true,
+  "version": "1.0.0",
+  "description": "CourtPulse MV demo: court booking and analytics for Mal\u00e9 and Hulhumal\u00e9, running entirely in the browser with sample data",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @courtpulse/web dev",
+    "build": "pnpm --filter @courtpulse/web build",
+    "preview": "pnpm --filter @courtpulse/web preview",
+    "typecheck": "pnpm --filter @courtpulse/web typecheck",
+    "e2e": "pnpm --filter @courtpulse/web e2e",
+    "test": "pnpm --filter @courtpulse/web test"
+  }
+}

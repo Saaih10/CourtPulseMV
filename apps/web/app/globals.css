@@ -1,0 +1,85 @@
+@import 'tailwindcss';
+
+/* Only the subsets the demo needs: Latin for the interface and Thaana for the Dhivehi preview. */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Noto Sans Thaana Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(../node_modules/@fontsource-variable/noto-sans-thaana/files/noto-sans-thaana-thaana-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+060C, U+061B-061C, U+061F, U+0660-066C, U+0780-07B1, U+200C-200F, U+25CC, U+FDF2, U+FDFD;
+}
+
+/* CourtPulse MV tokens — same values as the Figma "CP / Color" collection */
+@theme {
+  --font-sans: 'Inter Variable', 'Noto Sans Thaana Variable', Inter, system-ui, sans-serif;
+  --color-nav: #0b1220;
+  --color-nav-hover: #1e293b;
+  --color-nav-active: #13233a;
+  --color-canvas: #f1f5f9;
+  --color-card: #ffffff;
+  --color-subtle: #f8fafc;
+  --color-line: #e2e8f0;
+  --color-line-strong: #cbd5e1;
+  --color-ink: #0f172a;
+  --color-ink-2: #475569;
+  --color-ink-3: #56657a;
+  --color-primary: #047857;
+  --color-primary-hover: #065f46;
+  --color-primary-subtle: #ecfdf5;
+  --color-primary-border: #6ee7b7;
+  --color-accent: #10b981;
+  --color-teal: #0f766e;
+  --color-teal-subtle: #f0fdfa;
+  --color-teal-accent: #14b8a6;
+  --color-hold: #f59e0b;
+  --color-hold-subtle: #fffbeb;
+  --color-hold-border: #fcd34d;
+  --color-hold-text: #92400e;
+  --color-conflict: #dc2626;
+  --color-conflict-subtle: #fef2f2;
+  --color-conflict-border: #fca5a5;
+  --color-conflict-text: #b91c1c;
+  --color-info: #0369a1;
+  --color-info-subtle: #f0f9ff;
+}
+
+@layer base {
+  html { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-canvas); }
+  body { -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  /* WCAG 2.2 target size: every control is at least 40px tall on touch devices and small screens. */
+  @media (pointer: coarse), (max-width: 767px) {
+    button:not([role='option']):not(.size-auto), select, input:not([type='checkbox']):not([type='radio']), [role='tab'], [role='radio'], summary { min-height: 40px; }
+    button:has(> svg:only-child) { min-width: 40px; }
+    a.min-target { min-height: 40px; }
+  }
+}
+
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+
+/* Below 768px, data tables become stacked cards so nothing scrolls sideways (only the heat map may). */
+@media (max-width: 767px) {
+  table.stack, .stack tbody, .stack tr, .stack td { display: block; width: auto; }
+  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack tr { border-bottom: 1px solid var(--color-line); padding: 0.5rem 0.25rem; }
+  .stack td { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; border: 0 !important; padding: 0.2rem 0.5rem !important; text-align: right; box-shadow: none !important; }
+  .stack td::before { content: attr(data-label); flex-shrink: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-ink-2); text-align: left; }
+  .stack td[colspan] { display: block; text-align: left; }
+  .stack td[colspan]::before { content: none; }
+}
