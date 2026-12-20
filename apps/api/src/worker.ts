@@ -48,6 +48,7 @@ export function startWorker() {
     { connection: redis, concurrency: 8 },
   );
   w.on('failed', (job, err) => console.error(`job ${job?.name} failed:`, err.message));
+  w.on('error', (err) => console.error('worker error:', err.message)); // a Redis hiccup must not take the API down
   void scheduleRecurring();
   return w;
 }

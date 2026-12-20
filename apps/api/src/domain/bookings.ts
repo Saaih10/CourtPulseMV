@@ -1,8 +1,8 @@
 import type { PoolClient } from 'pg';
-import { auditTx } from '../audit.js';
+import { audit, auditTx } from '../audit.js';
 import { Db, EXCLUSION_VIOLATION, UNIQUE_VIOLATION, pool, q, q1, tx } from '../db.js';
 import { HttpErr, fmtWhen } from '../format.js';
-import { availability, emitUser } from '../events.js';
+import { availability, emitUser, redis } from '../events.js';
 import { notify } from '../notify.js';
 import { scheduleRedistribute } from '../queue.js';
 import { newRef } from '../seed.js';
@@ -63,8 +63,25 @@ export async function createBooking(o: NewBooking): Promise<BookingRow> {
   if (o.allowStarted ? end <= now : o.start <= now) throw new HttpErr(400, 'SLOT_IN_PAST', o.allowStarted ? 'That slot has already finished' : 'That slot has already started');
   if (localDate(o.start) > localDate(now + HORIZON_DAYS * DAY)) throw new HttpErr(400, 'BEYOND_HORIZON', `Bookings open ${HORIZON_DAYS} days ahead`);
   if (!templates(c, localDate(o.start), dur).some((t) => t.start === o.start)) throw new HttpErr(400, 'INVALID_SLOT', 'That start time is not a bookable slot');
-  const rules = await loadRules(c.id);
-  const price = priceFor(c, o.start, dur, rules);
+  // Fast-fail gate: the first request for a slot goes on to the database; others arriving while it is in flight are refused at once, without
+  // queueing for locks. This is only an optimisation. The exclusion constraint below is what actually guarantees no double booking, and the gate
+  // is released the moment the first request finishes, so a cancelled slot can be booked again straight away.
+  const gate = `claim:${c.id}:${o.start}`;
+  let claimed = true;
+  try { claimed = (await redis.set(gate, '1', 'PX', 8000, 'NX')) === 'OK'; } catch { /* Redis unavailable: skip the gate and let the database decide */ }
+  if (!claimed) {
+    void audit(o.actor, 'CONFLICT_BLOCKED', c.id, null, { slot_start: iso(o.start), source: o.source }).catch((e) => console.error('audit write failed', e));
+    throw new HttpErr(409, 'SLOT_CONFLICT', 'Someone else just booked this slot. Pick another time or join the waitlist.');
+  }
+  let rules: Awaited<ReturnType<typeof loadRules>>;
+  let price: ReturnType<typeof priceFor>;
+  try {
+    rules = await loadRules(c.id);
+    price = priceFor(c, o.start, dur, rules);
+  } catch (err) {
+    if (claimed) void redis.del(gate).catch(() => {}); // do not leave the slot looking busy if we never reached the database
+    throw err;
+  }
   const status = o.status ?? 'CONFIRMED';
 
   type Outcome = { conflict: true } | { conflict: false; booking: BookingRow };
@@ -75,6 +92,10 @@ export async function createBooking(o: NewBooking): Promise<BookingRow> {
       const n = (await q<{ n: number }>("SELECT count(*)::int AS n FROM bookings WHERE user_id = $1 AND status IN ('HELD','CONFIRMED') AND end_at > now()", [o.userId], cl))[0]!.n;
       if (n >= MAX_UPCOMING) return 'cap';
     }
+    // Take turns per court. The exclusion constraint alone is correct, but when dozens of requests insert overlapping rows at the same
+    // instant PostgreSQL can detect a deadlock between two of them and abort one with a 500. A short lock per court (released at commit)
+    // lets them queue instead; the constraint still decides who wins, so this is only about avoiding that deadlock.
+    await cl.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`court:${c.id}`]);
     for (let attempt = 0; ; attempt++) {
       await cl.query('SAVEPOINT try_insert');
       try {
@@ -95,17 +116,22 @@ export async function createBooking(o: NewBooking): Promise<BookingRow> {
       } catch (err: any) {
         await cl.query('ROLLBACK TO SAVEPOINT try_insert');
         if (err.code === EXCLUSION_VIOLATION) {
-          // Someone else holds an overlapping slot. Record the refusal and report it after this transaction commits.
-          await auditTx(cl, o.actor, 'CONFLICT_BLOCKED', c.id, null, { slot_start: iso(o.start), source: o.source });
+          // Someone else holds an overlapping slot. Leave the transaction at once (so the court's lock is free for the next request);
+          // the refusal is written to the audit log right after, below.
           return { conflict: true };
         }
         if (err.code === UNIQUE_VIOLATION && attempt < 5) continue; // booking reference collided: try another
         throw err;
       }
     }
-  });
+  }).finally(() => { if (claimed) void redis.del(gate).catch(() => {}); });
 
   if (out === 'cap') throw new HttpErr(409, 'BOOKING_LIMIT', `You can hold at most ${MAX_UPCOMING} upcoming bookings`);
+  if (out.conflict) {
+    // A refusal changes nothing, so the player need not wait for its audit entry (a hash-chained write that takes turns with every
+    // other entry for this court). It is still recorded, a moment later; under a 50-player race this keeps answers fast.
+    void audit(o.actor, 'CONFLICT_BLOCKED', c.id, null, { slot_start: iso(o.start), source: o.source }).catch((e) => console.error('audit write failed', e));
+  }
   if (out.conflict) throw new HttpErr(409, 'SLOT_CONFLICT', 'Someone else just booked this slot. Pick another time or join the waitlist.');
   const b = (await getBooking(out.booking.id))!;
   void availability(c.id, o.start, end, 'BOOKED');

@@ -4,7 +4,8 @@ import { Algorithm, hash } from '@node-rs/argon2';
 import type { PoolClient } from 'pg';
 import { auditTx } from './audit.js';
 import { COURTS, FAC, PLAYERS, SAMPLE_ACCOUNTS, demand } from './catalog.js';
-import { pool, q1, tx } from './db.js';
+import { pool, q, q1, tx } from './db.js';
+import { generatePricingRecs } from './domain/pricing-gen.js';
 import { env } from './env.js';
 import { DAY, FRI_FROM, FRI_TO, HOUR, MIN, addDays, dowOf, localDate, localMin, localToUtc, rng } from './time.js';
 
@@ -143,6 +144,9 @@ export async function seedDatabase(now = Date.now()) {
     await auditTx(c, { type: 'seed' }, 'SEED_IMPORTED', null, null, { bookings: rows.length, courts: COURTS.length });
     await c.query("INSERT INTO app_meta (key, value) VALUES ('seeded_at', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [String(now)]);
   });
+  // Starting suggestions for the two busiest facilities, so the pricing tab has something to review straight away.
+  const seeded = await q<any>("SELECT * FROM courts WHERE facility_id IN ('f-arena','f-maafannu')");
+  await generatePricingRecs(seeded);
   return { bookings: rows.length };
 }
 

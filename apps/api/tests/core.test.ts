@@ -22,8 +22,13 @@ describe('the database refuses overlapping bookings, whatever the timing', () =>
     // Verified in the database itself, not just from the responses
     const active = await q("SELECT 1 FROM bookings WHERE court_id = 'c-arena-1' AND start_at = $1 AND status IN ('HELD','CONFIRMED','CHECKED_IN')", [new Date(start).toISOString()]);
     expect(active).toHaveLength(1);
-    const blocked = await q1<{ n: number }>("SELECT count(*)::int AS n FROM audit_log WHERE event = 'CONFLICT_BLOCKED' AND court_id = 'c-arena-1' AND payload->>'slot_start' = $1", [slot.start]);
-    expect(blocked!.n).toBe(49);
+    // Refusals are audited just after the answer goes out, so wait for the 49 entries to land (they always do, within a moment).
+    let blockedCount = 0;
+    for (let i = 0; i < 100 && blockedCount < 49; i++) {
+      blockedCount = (await q1<{ n: number }>("SELECT count(*)::int AS n FROM audit_log WHERE event = 'CONFLICT_BLOCKED' AND court_id = 'c-arena-1' AND payload->>'slot_start' = $1", [slot.start]))!.n;
+      if (blockedCount < 49) await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(blockedCount).toBe(49);
   });
 
   it('a 90-minute request that partly overlaps a 60-minute booking is refused; back-to-back slots are both fine', async () => {

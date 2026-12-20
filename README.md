@@ -1,31 +1,52 @@
-# CourtPulse MV — demo
+# CourtPulse MV
 
-A clickable demo of court booking and analytics for futsal, badminton and turf football in **Malé and Hulhumalé, Maldives**. It runs entirely in the browser with pre-seeded sample data: no server, database or sign-up.
+Court booking and analytics for futsal, badminton and turf football in **Malé and Hulhumalé, Maldives**: a concurrency-safe booking engine, automated waitlist, hybrid venue recommendations, occupancy forecasting and an admin analytics hub. It runs as a real stack (PostgreSQL, Redis, Fastify, Python) or as an in-browser demo with sample data.
 
 ![Discover at 1440px](docs/screenshots/discover-desktop-1440.png)
 
 A 60-second tour of the new features: [docs/walkthrough.gif](docs/walkthrough.gif).
 
 
-## Run it
+## Two ways to run it
 
-Requires Node 20+ and pnpm 10.
+**1. The real stack (what the project proposal describes).** React front end, Fastify API, PostgreSQL with a database-level overlap constraint, Redis and BullMQ, and a Python analytics service.
 
-```bash
+```powershell
+docker compose up -d db redis analytics   # PostgreSQL+PostGIS, Redis, Python service
 pnpm install
-pnpm dev          # http://localhost:3000, with hot reload
-pnpm build        # writes apps/web/dist/index.html: one self-contained file
-pnpm preview      # serves the build on http://localhost:3000
+pnpm api                                  # API on :4000 (migrates and seeds on first start)
+pnpm dev:real                             # UI on http://localhost:3000, proxying /api to the API
 ```
 
-`apps/web/dist/index.html` works from any static host, a shared drive or a sandboxed frame. With Docker: `docker build -f apps/web/Dockerfile -t courtpulse-demo . && docker run -p 8080:80 courtpulse-demo`.
+Or everything in containers: `docker compose up --build`, then open http://localhost:8080.
 
-## What this is, and what it is not
+Requires Node 20+, pnpm 10 and Docker. Ports: UI 3000 (8080 in containers), API 4000, analytics 8000, PostgreSQL 54329, Redis 6380.
 
-A **local college prototype**. The user interface calls `/api/*` and opens a live event stream exactly as it would against a real server, but a sample-data backend inside the page answers. That means:
+**2. The in-browser demo (no server).** The same screens with the backend running inside the page, so the build is one static file.
 
-- **Real in the demo:** the booking rules (no double bookings, 409 on overlap), waitlist with 15-minute holds, signed single-use QR passes, the hash-chained audit log, forecasting, pricing advice, accounts with salted password hashes, a simulated notification outbox, CSV reports.
-- **Not real:** there is no database, no server, no email or SMS gateway and no cloud hosting. State is saved in your browser (IndexedDB) for the rest of the day, so a reload keeps your account, bookings and preferences; Reset or a new day starts from fresh sample data. There is no shared server copy. Read [docs/MODEL_CARD.md](docs/MODEL_CARD.md) for what the "AI" does, and [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) for how each requirement in the proposal maps to the code, with its limits.
+```bash
+pnpm dev          # http://localhost:3000
+pnpm build        # writes apps/web/dist/index.html: one self-contained file
+```
+
+## What is real
+
+| Proposal requirement | How the real stack does it |
+| --- | --- |
+| No double bookings under concurrency | A `GiST` exclusion constraint on `(court_id, tstzrange(start, end, '[)'))` for active bookings. The database refuses an overlapping row, whatever the timing |
+| 15-minute waitlist holds and cascade | A `HELD` booking row, a Redis TTL key and a BullMQ delayed job; on expiry the worker offers the slot to the next ranked player |
+| Live availability | Server-Sent Events fanned out through Redis pub/sub |
+| Forecasting | Python service: seasonal ARIMA, lag blend and a seasonal-naive baseline, validated with rolling-origin folds; a model is used only if it beats the baseline on MAE and RMSE |
+| Recommendations | Python service: item-item collaborative filtering, content and PostGIS distance signals, explanation tags, cold-start handling; falls back to rule-based ranking if the service is slow or down |
+| Passwords and sessions | Argon2id hashes, JWT in an HttpOnly SameSite cookie, lock-out after 5 failures, Redis rate limiting |
+| QR check-in | HMAC-signed passes with a server-side secret, single use enforced by a primary key |
+| Audit log | Append-only table (a trigger refuses edits) with a SHA-256 hash chain per court |
+| Email | Resend when `RESEND_API_KEY` is set; otherwise recorded in the outbox as "logged". SMS is always recorded only |
+| Tests | API integration tests against real services, pytest, Playwright, and a k6 race test (`tests/k6/booking-race.js`) |
+
+Limits, stated plainly: it runs on one machine (no cloud deployment is included), the one-click sample roles need `DEMO_ONE_CLICK=1` (local default), and email needs your own Resend key to leave the machine. See [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md).
+
+The in-browser demo's limits are different: no database, no server, no email gateway, and state saved only in your browser. See [docs/MODEL_CARD.md](docs/MODEL_CARD.md) for what the recommender and forecast do.
 
 ## What you can do
 

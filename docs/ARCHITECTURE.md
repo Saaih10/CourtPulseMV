@@ -1,3 +1,35 @@
+# Architecture
+
+CourtPulse MV runs in two ways from one UI. **The real stack** is the architecture the proposal describes and is documented first. The in-browser demo (a static build with the backend inside the page) is described after it.
+
+## The real stack
+
+```
+Browser (React) ──/api──▶ nginx or Vite proxy ──▶ Fastify API ──▶ PostgreSQL + PostGIS
+        ▲                                            │  │   ├──▶ Redis (locks, holds, pub/sub, rate limits, cache)
+        └──── Server-Sent Events ◀── Redis pub/sub ◀─┘  │   └──▶ BullMQ worker (hold expiry, reminders, no-show sweep)
+                                                        └──▶ Python FastAPI (forecast, recommend)  ── timeout/fallback ──▶ rule-based in the API
+```
+
+| Concern | How it is solved | File |
+| --- | --- | --- |
+| No double bookings | `EXCLUDE USING gist (court_id WITH =, during WITH &&) WHERE status IN ('HELD','CONFIRMED','CHECKED_IN')` on a generated `tstzrange(start_at, end_at, '[)')` column. The API inserts and lets the database decide; a refused row becomes a 409 | `migrations/001_init.sql`, `domain/bookings.ts` |
+| 6-booking cap under concurrency | Per-player advisory lock inside the booking transaction | `domain/bookings.ts` |
+| Idempotent retries | `Idempotency-Key`: Redis lock plus a stored response; same key and body replays, same key and different body is 422 | `idempotency.ts` |
+| Waitlist | Priority score; the offer is a `HELD` booking row (so the same constraint prevents offering a slot twice), a Redis TTL key, and a BullMQ delayed job that fires on expiry and cascades | `domain/waitlist.ts`, `queue.ts`, `worker.ts` |
+| Live updates | `redis.publish` from any process or the worker; every API process forwards to its open SSE streams, and private events only to that user | `events.ts` |
+| Audit | One SHA-256 hash chain per court in an append-only table; a per-chain advisory lock stops forks; a trigger refuses edits | `audit.ts`, migration |
+| QR passes | HMAC-SHA256 with a server secret, 2-minute life, single use via a primary key on the pass id | `qr.ts`, `routes/admin.ts` |
+| Auth | Argon2id; JWT in an HttpOnly cookie; the account is re-loaded on every request so disabling takes effect at once; lock-out after 5 failures | `auth.ts` |
+| Notifications | Rows in `notifications`; Resend sends real email when configured; reminders are BullMQ delayed jobs | `notify.ts` |
+| Analytics | Python service (statsmodels, scikit-learn). The API calls it with a timeout and answers from its own rules or TypeScript forecast if it is slow or down | `services/analytics`, `domain/forecast.ts`, `domain/recommend.ts` |
+| Forecast cache | Redis, ten minutes; Re-run refreshes | `routes/admin.ts` |
+
+Run it: see the README. Tests: `pnpm api:test` (real PostgreSQL and Redis), `docker compose run --rm analytics pytest -q`, `tests/k6/booking-race.js`.
+
+---
+
+# The in-browser demo
 # How the demo is built
 
 CourtPulse MV ships as one static web app. There is no server: a sample-data backend runs inside the page.

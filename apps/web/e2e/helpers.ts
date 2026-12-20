@@ -11,7 +11,7 @@ export async function enterAs(page: Page, role: Role) {
   }
   await page.goto('/');
   const who = role === 'facility admin' ? 'admin · hulhumalé' : role;
-  await page.getByRole('button', { name: new RegExp(`Enter as ${who}`, 'i') }).click();
+  await page.getByRole('button', { name: new RegExp(`Enter as ${who}`, 'i') }).click({ force: true }); // the card lifts on hover; under load Playwright can wait forever for it to hold still
   await expect(page.getByRole('button', { name: /Viewing as/ })).toBeVisible();
 }
 

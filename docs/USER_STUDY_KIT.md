@@ -2,6 +2,25 @@
 
 Everything needed to run the evaluation in section 6 of the proposal: 15–25 players and 3–6 facility admins, with task completion, booking time and SUS. **This kit contains no results.** Fill in the results sheet from real sessions; do not estimate.
 
+## Targets from the proposal
+| Measure | Target |
+| --- | --- |
+| System Usability Scale (SUS) | **75 or more** |
+| Task completion rate | **95% or more** |
+| Booking time and admin effort | **measurably lower than the manual WhatsApp way** |
+
+Sample: **15–20 recreational players and 3–5 facility administrators** (the proposal's numbers).
+
+## The WhatsApp baseline (needed for the comparison)
+The proposal compares against manual WhatsApp booking, so each participant also does the **same booking task the old way**, in a counterbalanced order (half start with CourtPulse, half with WhatsApp):
+
+1. Give the participant a scenario: *book a futsal court in Hulhumalé for tomorrow at 20:00 for 60 minutes*.
+2. **WhatsApp condition:** they message a prepared set of 3 mock venue contacts (you or a helper reply from a script with realistic delays and one venue that says the slot is taken). Time from starting until they hold a confirmed slot, and count the messages sent.
+3. **CourtPulse condition:** the same scenario in the app (tasks P1 to P2). Time it the same way.
+4. For admins: take one phone booking and find one free slot using a paper or spreadsheet mock, versus the app (task A5). Time both.
+
+Record the times in the results sheet (condition column: whatsapp or courtpulse). Report the mean difference and its range, not just the mean.
+
 ## Before you start
 - Run the demo locally (`pnpm dev`, then open the address it prints) on a laptop, and have a phone ready for two of the tasks.
 - Press **Reset** in the demo bar before every participant so each one starts from the same data.
@@ -70,7 +89,9 @@ Copy `docs/study/results-template.csv` and add one row per participant per task.
 ## Report table to fill
 | Measure | Players (n = __) | Admins (n = __) |
 | --- | --- | --- |
-| Task completion rate | __ % | __ % |
+| Task completion rate; target 95% | __ % | __ % |
 | Mean time, search to booked | __ s | n/a |
-| Mean SUS (range) | __ (__–__) | __ (__–__) |
+| Mean SUS (range); target 75 | __ (__–__) | __ (__–__) |
+| Mean time, WhatsApp way | __ s | __ s |
+| Mean time reduction vs WhatsApp | __ % | __ % |
 | Most common problem | __ | __ |

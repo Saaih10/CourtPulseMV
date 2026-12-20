@@ -1,29 +1,29 @@
 # Security checklist (OWASP Top 10 themes)
 
-Scope: the CourtPulse MV local demo. Its backend runs in the browser against sample data, so some server-side risks (network, database, hosting) do not exist yet and are listed as **not applicable** rather than passed. Every "tested" row points at an automated test you can run with `pnpm test`.
+Scope: the real stack (Fastify API, PostgreSQL, Redis, Python service). Each "tested" row points at an automated test. The in-browser demo build is not covered here: it has no server.
 
 | # | Theme | Status | What the system does | Evidence |
 | --- | --- | --- | --- | --- |
-| A01 | Broken access control | Tested | Every admin route checks the role; regional admins are limited to their region; a player cannot cancel or open another player's booking. Signed-out callers get 401. | `security.test.ts` > access control |
-| A02 | Cryptographic failures | Partly | Passwords are stored as salted SHA-256 hashes (never plain). QR passes are signed. **Gap:** the QR signing key is a constant in the client code, and SHA-256 is not a slow password hash. | `security.test.ts` > authentication, QR |
-| A03 | Injection | Tested | All input is validated (names, emails, dates, prices, sport, time window). Malformed booking or waitlist requests return 4xx, not a crash. CSV exports prefix `= + - @` so spreadsheets do not run cell contents as formulas. React escapes text, so a name such as `<img onerror=...>` renders as text. There is no SQL layer. | `security.test.ts` > input validation |
-| A04 | Insecure design | Addressed | Booking conflicts are decided in one place (`createBooking`) for online, walk-in, phone and simulated bookings. QR passes expire in 2 minutes and are single use. | `api.test.ts`, `evidence.test.ts` |
-| A05 | Security misconfiguration | Not applicable locally | No server, ports or cloud settings. **For a real deployment:** set security headers, a content security policy and TLS. | n/a |
-| A06 | Vulnerable components | Manual | Dependencies are pinned by `pnpm-lock.yaml`. Run `pnpm audit` before submitting and note the result. | `pnpm audit` |
-| A07 | Authentication failures | Tested | Generic error for wrong password and unknown email (no account discovery); lock-out after 5 failed attempts for 5 minutes; password rules (8+ characters, a letter and a number). **Gap:** no multi-factor sign-in, and sessions are not real cookies. | `security.test.ts` > authentication |
-| A08 | Software and data integrity | Tested | The audit log is a hash chain per court; editing any entry is detected by Verify. Scanning a tampered, forged or replayed QR pass is rejected and logged. | `security.test.ts` > QR, tamper evidence |
-| A09 | Logging and monitoring | Partly | Every booking, cancellation, check-in, rejected scan, report export and price decision is written to the audit log with the actor. **Gap:** no alerting. | `security.test.ts`, `features.test.ts` |
-| A10 | Server-side request forgery | Not applicable | The demo makes no server-side requests. The Google Calendar link is built from the booking and opened by the user's browser. | n/a |
+| A01 | Broken access control | Tested | Every admin route checks the role and the admin's region; a player cannot open or cancel another player's booking or pass; signed-out callers get 401; a disabled account loses access on its next request | `admin.test.ts`, `core.test.ts` |
+| A02 | Cryptographic failures | Mostly | Passwords: Argon2id. Sessions: signed JWT. QR passes: HMAC-SHA256 with a server-side secret, compared in constant time. **Gap:** secrets come from environment variables; the development defaults must be replaced for any real deployment (the API warns) | `core.test.ts`, `qr.ts` |
+| A03 | Injection | Tested | All SQL uses parameters. Input is validated (names, emails, dates, prices, sport, windows). Malformed bodies return 4xx. CSV export prefixes `= + - @` against formula injection. React escapes output | `core.test.ts`, `admin.test.ts` |
+| A04 | Insecure design | Addressed | The overlap rule lives in the database (exclusion constraint), so no application bug or race can double-book. A player's 6-booking cap is serialised with an advisory lock. Holds, replays and idempotency are enforced with primary keys or Redis locks | `core.test.ts` |
+| A05 | Security misconfiguration | Partly | CORS limited to one origin; cookies `HttpOnly` and `SameSite=Lax` (`Secure` with `COOKIE_SECURE=1`); nginx sets CSP, `X-Frame-Options`, `nosniff`. 500 errors never leak internals. **Gap:** run behind TLS and set `COOKIE_SECURE=1` for any real deployment | `server.ts`, `apps/web/nginx.conf` |
+| A06 | Vulnerable components | Manual | Versions are locked in `pnpm-lock.yaml` and `requirements.txt`. Run `pnpm audit` and `pip-audit` before submitting and record the result | |
+| A07 | Authentication failures | Tested | One error for unknown email and wrong password; 5 failures lock the account for 5 minutes; password rules; per-IP rate limits on sign-in and registration. **Gap:** no multi-factor sign-in | `core.test.ts` |
+| A08 | Software and data integrity | Tested | The audit log is append-only (a trigger refuses edits) and hash-chained per court; a forced edit by a database owner is still detected by verification. QR passes cannot be tampered with or replayed | `admin.test.ts` |
+| A09 | Logging and monitoring | Partly | Every booking, cancellation, check-in, rejected scan, report export and price decision is audit-logged with the actor. **Gap:** no alerting or log shipping | `admin.test.ts` |
+| A10 | Server-side request forgery | Addressed | The API only calls the fixed analytics URL from configuration; user input never selects a URL | `domain/recommend.ts`, `domain/forecast.ts` |
 
 ## Known limits to state in the report
-1. **Accounts live in the browser only.** They are saved in this browser's IndexedDB for the rest of the day (password hashes included) and are never sent anywhere. Anyone with access to the browser profile can read them, so a real deployment keeps them on a server.
-2. **The demo password** for the built-in sample accounts is blank on purpose (one-click roles), and `demo1234` also works. Never describe these as secure accounts.
-3. **The QR key is public** in the client bundle. A real deployment keeps it on the server.
-4. **No rate limiting** beyond the sign-in lock-out.
-5. **No penetration test** has been performed. The tests above are checks written by the developer, not an independent review.
+1. **One-click sample roles** (`DEMO_ONE_CLICK=1`, the local default) sign in without a password. They are for the local demo only. With `DEMO_ONE_CLICK=0` the sample accounts need `SAMPLE_PASSWORD`.
+2. **Development secrets** ship as defaults so the stack starts with one command. Never deploy with them.
+3. **No independent penetration test** was done. These are developer-written checks.
+4. **Timing:** the unknown-email path does a dummy hash to reduce account-discovery by timing, but this was not measured.
+5. **CSRF:** protection relies on `SameSite=Lax` cookies and JSON-only bodies; there is no CSRF token.
 
-## How to re-run the checks
+## Re-run
 ```
-pnpm test            # includes security.test.ts
-pnpm audit           # dependency advisories
+pnpm api:test                                   # includes the access-control, auth, QR and audit checks
+docker compose run --rm analytics pytest -q
 ```

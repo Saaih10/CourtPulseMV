@@ -1,51 +1,54 @@
 # Requirements traceability
 
-Maps every item in the project proposal to what exists, where, and how it is checked. **Status** is one of: **Done** (works and is tested), **Prototype** (works, with a stated limit), **Evidence needed** (needs you to run people or collect data), **Out of scope locally** (the proposal assumes a deployment this local build does not have).
+Maps each commitment in the **revised project proposal** to what exists, where, and how it is checked. Status values: **Done** (works, tested), **Partly** (works with a stated limit), **Evidence needed** (needs people or data only the author can supply), **Not done**.
 
-## Scope: in-scope items
-| Proposal item | Status | Where | Check |
+## Architecture (proposal section 3 and 5)
+| Proposal | Status | Where | Check |
 | --- | --- | --- | --- |
-| Registration, authentication, role-based access | Prototype | `routes.ts` auth, `login/page.tsx` | `security.test.ts`. Accounts live in the browser |
-| Facility search, filtering, GPS suggestions | Done | `app/(app)/page.tsx`, `court-map.tsx` | e2e `demo.spec.ts` |
-| Real-time availability and conflict-free booking | Done | `bookings.ts`, `events.ts` | `api.test.ts`, `evidence.test.ts` (50 racers, 0 overlaps) |
-| Waitlist and cancellation redistribution | Done | `waitlist.ts` | `rules.test.ts`, `evidence.test.ts` (1 offer, 19 waiting) |
-| AI recommendations (preferences, history, proximity) | Prototype | `routes.ts` recommendations, Settings | `features.test.ts`. Rule-based, see [MODEL_CARD.md](MODEL_CARD.md) |
-| QR verification | Done | `qr.ts`, `checkin-audit.tsx` | `security.test.ts` (tamper, replay, forge) |
-| Admin dashboard, reports, heat map, forecast, pricing | Done | `admin/page.tsx`, `forecast.ts`, `pricing.ts` | `api.test.ts`, `features.test.ts` (CSV, backfill) |
-| No-show handling and show-up record | Done | `noshow.ts`, `bumpStat` in `state.ts` | `noshow.test.ts` (grace window, audit entry, waitlist priority, KPI) |
-| Persistence across reloads | Prototype | `snapshot.ts`, `persist.ts` | `persistence.test.ts`. Browser storage only, same day, 12-hour limit |
-| Notification engine | Prototype | `notify()` in `state.ts`, Settings outbox | `features.test.ts`. Simulated; nothing is sent |
-| Calendar integration (ICS, Google) | Done | `routes.ts` ics and calendar-links | `api.test.ts` |
+| Half-open `[start, end)` slots, UTC+5, Friday prayer closure 11:30–13:30, 14-day horizon, 6-booking cap | Done | `apps/api/src/domain/bookings.ts`, `pricing.ts` | `core.test.ts` |
+| PostgreSQL `TSTZRANGE` and GiST `EXCLUDE` constraint on active bookings | Done | `apps/api/migrations/001_init.sql` | `core.test.ts`: 50 players, 1 booking, 49 conflicts, checked in the table |
+| Idempotency keys | Done | `idempotency.ts` | `core.test.ts` |
+| SSE live availability | Done | `routes`/`server.ts`, `events.ts` (Redis pub/sub) | `tests/load/sse-propagation.mjs` |
+| Waitlist: priority score, 15-minute Redis TTL hold, BullMQ cascade worker | Done | `domain/waitlist.ts`, `queue.ts`, `worker.ts` | `core.test.ts` (offer, claim, decline cascade) |
+| Hybrid recommender in a Python FastAPI service | Done | `services/analytics/app/recommend.py` | `test_recommend.py`; `analytics.test.ts` |
+| Collaborative, content and spatial (PostGIS) signals; explanation tags; sold-out alternatives | Done | `recommend.py`, `routes/player.ts` | same |
+| Cold start and graceful fallback to rule-based ranking | Done | `domain/recommend.ts` | `analytics.test.ts` (service down, service hanging) |
+| 7/14/30-day forecasts, seasonal ARIMA, rolling validation, MAE and RMSE | Done | `services/analytics/app/forecast.py` | `test_forecast.py`; `analytics.test.ts` |
+| Heat map separating prayer closure from 0% demand | Done | `domain/analytics.ts`, admin hub | `admin.test.ts` |
+| Advisory pricing that needs admin approval | Done | `routes/admin.ts`, `domain/analytics.ts` | `admin.test.ts` |
+| Signed short-lived QR; reject expired, replayed, wrong-facility; camera or reference | Done | `qr.ts`, `routes/admin.ts` | `admin.test.ts` (incl. two simultaneous scans) |
+| Hash-chained audit log | Done | `audit.ts`; append-only trigger | `admin.test.ts` (forced edit is detected) |
+| Walk-in and phone booking, `.ics` and Google Calendar | Done | `routes/admin.ts`, `routes/player.ts` | `admin.test.ts` |
+| Notification engine, email via Resend | Partly | `notify.ts` | Email is sent only with a `RESEND_API_KEY`; without one it is recorded as "logged". SMS is always only recorded |
+| Roles Player, Facility Admin, Super Admin; RBAC | Done | `auth.ts`, route guards | `admin.test.ts` |
+| Argon2id hashing, HttpOnly JWT sessions | Done | `auth.ts` | `core.test.ts` |
+| Rate limiting | Done | `@fastify/rate-limit` with Redis | configured in `server.ts` |
+| PWA, responsive | Done | `apps/web` | e2e at four viewports |
+| Frontend on Next.js, charts in Recharts/ECharts, maps in Leaflet | **Not done** | UI is Vite + React with custom SVG charts and map | Planned, see PROGRESS.md |
+| Hosting on Vercel and Railway/Render | Not done | `docker-compose.yml` runs everything locally; deploy files not yet written | Needs the author's accounts |
+| GitHub Actions gates | Done | `.github/workflows/ci.yml` | Runs on push |
 
-## Objectives
-| Objective | Status | Notes |
-| --- | --- | --- |
-| 1. Literature and algorithm review | Evidence needed | Write in the report. [MODEL_CARD.md](MODEL_CARD.md) lists the techniques actually implemented, to cite honestly |
-| 2. Scope and architecture | Done | [ARCHITECTURE.md](ARCHITECTURE.md), this file |
-| 3. Agile / Scrum | Evidence needed | Template in [SCRUM_LOG.md](SCRUM_LOG.md); fill from real sprints |
-| 4. Concurrent booking and automation engine | Prototype | Transactional locking is shown through the single `createBooking` path and tests. There is no database, so no ACID claim should be made |
-| 5. Analytics and recommendations | Prototype | Forecast uses statistical baselines on synthetic history |
-| 6. Empirical evaluation | Partly | Concurrency, latency and security tests are automated and in `docs/evidence`. Usability needs people: see [USER_STUDY_KIT.md](USER_STUDY_KIT.md) |
+## Evaluation plan (proposal section 8)
+| Measure | Target | Status | Evidence |
+| --- | --- | --- | --- |
+| Double-booking rate | 0.0% (1 created, rest 409) | Done | `tests/k6/booking-race.js`, `core.test.ts` |
+| API p95 | < 300 ms | Measured on this machine | `docs/evidence/` (k6 output) |
+| SSE propagation | < 1.5 s | Measured on this machine | `tests/load/sse-propagation.mjs` |
+| Forecast beats naive baseline on MAE and RMSE | lower than baseline | Done, on synthetic history | `forecast.py` chooses a model only if it beats the baseline on both; the response states whether it did |
+| 100% graceful fallback if the AI service times out | 100% | Done | `analytics.test.ts` |
+| Argon2id, HttpOnly sessions, RBAC isolation, OWASP checks | zero unauthorised access | Done (self-assessed) | `docs/SECURITY_CHECKLIST.md` |
+| 100% rejection of expired or replayed QR; valid audit chain | 100% | Done | `admin.test.ts` |
+| UAT: 15–20 players, 3–5 admins, SUS ≥ 75, completion ≥ 95%, vs WhatsApp | targets | **Evidence needed** | Kit: `docs/USER_STUDY_KIT.md` |
 
-## Technology decisions in the proposal
-| Decision | Local build | Say in the report |
-| --- | --- | --- |
-| Responsive web app and PWA | Done | Manifest, service worker, phone, tablet and desktop layouts |
-| Relational database with SERIALIZABLE locking | Out of scope locally | Overlap check is atomic inside one JavaScript turn; a database with row locks or a unique constraint on (court, start) is the production design |
-| REST / WebSocket backend | Prototype | The UI uses `/api/*` and an event stream, answered in-browser. The same calls would go to a server |
-| Python analytics service | Out of scope locally | Analytics run in TypeScript |
-| Cloud hosting, TLS, backups | Out of scope locally | A Dockerfile serves the static build |
+## Methodology and academic items
+| Item | Status |
+| --- | --- |
+| Literature review, 15–20 sources, UWE Harvard | Evidence needed (the author writes this) |
+| Seven two-week sprints with verification gates | Template in `docs/SCRUM_LOG.md`; real dates and retrospectives needed |
+| Ethics: informed consent, no real financial data | Consent text is in the study kit |
 
-## Evaluation plan
-| Measure | Status | Where |
-| --- | --- | --- |
-| Task completion, time, SUS | Evidence needed | [USER_STUDY_KIT.md](USER_STUDY_KIT.md) |
-| Concurrency (0 double bookings) | Done | `docs/evidence/RESULTS.md` |
-| Latency p95 / p99, propagation | Done (in-process) | `docs/evidence/RESULTS.md`; no network or database in these numbers |
-| Security (auth, validation, sessions, QR integrity) | Done, self-assessed | [SECURITY_CHECKLIST.md](SECURITY_CHECKLIST.md) |
-
-## Open items that only you can close
-1. Real survey and interview figures for the problem statement: [PROBLEM_STATEMENT_DATA.md](PROBLEM_STATEMENT_DATA.md).
-2. Usability sessions (15–25 players, 3–6 admins) and the SUS scores.
-3. Sprint records and retrospectives.
-4. Dhivehi review by a native speaker: [i18n-todo.md](i18n-todo.md).
+## Honest limits
+- The forecast is trained and validated on **synthetic** history, as the proposal's ethics section allows. It shows the method works, not that it predicts real Maldivian demand.
+- Latency and propagation figures are from one laptop, not a hosted deployment.
+- Email leaves the machine only with a Resend key; SMS is never sent.
+- The one-click sample roles are a local convenience (`DEMO_ONE_CLICK=1`); turn them off for anything else.

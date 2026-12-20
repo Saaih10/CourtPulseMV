@@ -1,6 +1,6 @@
 // Offline shell for the CourtPulse MV demo. The whole app is one HTML file and the "API" runs in the page,
 // so caching the shell is enough for the demo to open with no network.
-const CACHE = 'courtpulse-shell-v1';
+const CACHE = 'courtpulse-shell-v2';
 const SHELL = ['./', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -11,7 +11,10 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Never cache the API: it carries private account data, and its event stream must not be intercepted.
+  if (url.pathname.startsWith('/api/')) return;
   // Network first so a new deploy shows up; fall back to the cached copy when offline.
   e.respondWith(
     fetch(req)

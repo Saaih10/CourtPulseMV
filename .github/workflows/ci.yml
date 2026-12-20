@@ -2,6 +2,7 @@ name: CI
 on: [push, pull_request]
 
 jobs:
+  # The in-browser demo build (no server): typecheck, unit tests, build, end-to-end.
   demo:
     runs-on: ubuntu-latest
     steps:
@@ -18,3 +19,78 @@ jobs:
         env: { PW_CHANNEL: chromium }
       - uses: actions/upload-artifact@v4
         with: { name: courtpulse-mv-demo, path: apps/web/dist/index.html }
+
+  # Python analytics service: forecasting and recommendation tests.
+  analytics:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: services/analytics } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: services/analytics/requirements.txt }
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+
+  # The real backend, against real PostgreSQL (with the overlap exclusion constraint), Redis and the Python service.
+  api:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env: { POSTGRES_USER: courtpulse, POSTGRES_PASSWORD: courtpulse, POSTGRES_DB: courtpulse }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U courtpulse" --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://courtpulse:courtpulse@127.0.0.1:5432/courtpulse
+      REDIS_URL: redis://127.0.0.1:6379
+      ANALYTICS_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build analytics
+      - run: |
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8000/health && break; sleep 2; done
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @courtpulse/api typecheck
+      - run: pnpm --filter @courtpulse/api test
+
+  # The proposal's race test: 50 simultaneous bookings for one slot must give exactly one 201 and the rest 409, p95 < 300 ms.
+  race:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env: { POSTGRES_USER: courtpulse, POSTGRES_PASSWORD: courtpulse, POSTGRES_DB: courtpulse }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U courtpulse" --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://courtpulse:courtpulse@127.0.0.1:5432/courtpulse
+      REDIS_URL: redis://127.0.0.1:6379
+      ANALYTICS_URL: http://127.0.0.1:8000
+      RATE_LIMIT_MAX: '100000'
+      RATE_LIMIT_SCALE: '100' # the load tests create dozens of accounts from one address
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          pnpm api > api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:4000/health && break; sleep 2; done
+      - uses: grafana/setup-k6-action@v1
+      - run: k6 run tests/k6/booking-race.js
+        env: { BASE_URL: 'http://127.0.0.1:4000' }
+      - run: node tests/load/sse-propagation.mjs
+      - if: failure()
+        run: tail -n 80 api.log

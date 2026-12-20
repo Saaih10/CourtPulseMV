@@ -11,6 +11,7 @@ import { ISLAND_CENTER, REGIONS, SURFACES, regionOf, type RegionId } from '../ca
 import { ACTIVE, BOOKING_SELECT, bookingView, createBooking, getBooking } from '../domain/bookings.js';
 import { dailySeries, generatePricing, heatmap, loadBookings } from '../domain/analytics.js';
 import { forecast } from '../domain/forecast.js';
+import { generatePricingRecs } from '../domain/pricing-gen.js';
 import { CourtRow, Rule, getCourt, priceFor, templates } from '../domain/pricing.js';
 import { track } from '../domain/track.js';
 import { expireHold, priority, redistribute } from '../domain/waitlist.js';
@@ -54,7 +55,7 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin/catalog', async (req) => {
     const { u, scope } = await ctx(req);
     const now = new Date().toISOString();
-    const facs = await q<J>('SELECT * FROM facilities WHERE ($1::text[] IS NULL OR id = ANY($1)) ORDER BY name', [scope]);
+    const facs = await q<J>('SELECT * FROM facilities WHERE ($1::text[] IS NULL OR id = ANY($1)) ORDER BY seq', [scope]);
     const courts = await q<J>("SELECT c.*, (SELECT count(*)::int FROM bookings b WHERE b.court_id = c.id AND b.status = ANY($1) AND b.end_at > $2) AS upcoming FROM courts c WHERE ($3::text[] IS NULL OR c.facility_id = ANY($3)) ORDER BY c.name", [ACTIVE, now, scope]);
     return {
       regions: await Promise.all(regionIds(u).map(async (r) => ({ id: r, label: REGIONS[r].label, islands: REGIONS[r].islands, adminName: await regionAdminName(r) }))),
@@ -68,7 +69,7 @@ export async function adminRoutes(app: FastifyInstance) {
 
   app.get('/api/admin/facilities', async (req) => {
     const { scope } = await ctx(req);
-    return { facilities: await q<J>('SELECT f.id, f.name, f.island, (SELECT count(*)::int FROM courts c WHERE c.facility_id = f.id) AS courts FROM facilities f WHERE ($1::text[] IS NULL OR f.id = ANY($1)) ORDER BY f.name', [scope]) };
+    return { facilities: await q<J>('SELECT f.id, f.name, f.island, (SELECT count(*)::int FROM courts c WHERE c.facility_id = f.id) AS courts FROM facilities f WHERE ($1::text[] IS NULL OR f.id = ANY($1)) ORDER BY f.seq', [scope]) };
   });
 
   const place = async (island: string): Promise<[number, number]> => {
@@ -173,8 +174,17 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin/kpis', async (req) => {
     const { u, courts, fid } = await ctx(req);
     if (fid) {
+      // Choosing any facility other than the admin's default (the first in their list) counts as switching. This does not depend
+      // on the order requests arrive in, so a quick click before the page loaded its default still counts.
       const last = await redis.get(`kpi-facility:${u.id}`);
-      if (last && last !== fid) void track(u.id, 'facility-switched');
+      if (last === '*') {
+        // Just after a Reset: adopt this selection as the starting point.
+      } else if (last) {
+        if (last !== fid) void track(u.id, 'facility-switched');
+      } else {
+        const first = await q1<{ id: string }>('SELECT id FROM facilities WHERE ($1::text[] IS NULL OR id = ANY($1)) ORDER BY seq LIMIT 1', [await facilityScope(u)]);
+        if (first && first.id !== fid) void track(u.id, 'facility-switched');
+      }
       await redis.set(`kpi-facility:${u.id}`, fid, 'EX', 86400);
     }
     const now = Date.now();
@@ -283,17 +293,7 @@ export async function adminRoutes(app: FastifyInstance) {
   };
   app.get('/api/admin/pricing', async (req) => ({ advisory: true, recommendations: await pricingFor((await ctx(req)).courts) }));
 
-  const generate = async (courts: CourtRow[], db: Db = pool) => {
-    const now = Date.now();
-    const rows = await loadBookings(courts.map((c) => c.id), now - 64 * DAY, now);
-    const rules = new Map<string, Rule[]>();
-    for (const r of await q<Rule>('SELECT * FROM rate_rules WHERE court_id = ANY($1)', [courts.map((c) => c.id)], db)) (rules.get(r.court_id) ?? rules.set(r.court_id, []).get(r.court_id)!).push(r);
-    const names = new Map((await q<{ id: string; name: string }>('SELECT id, name FROM facilities', [], db)).map((f) => [f.id, f.name]));
-    const recs = generatePricing(courts, rows, rules, (id) => names.get(id) ?? id, () => `pr-${randomUUID().slice(0, 12)}`);
-    await q("DELETE FROM pricing_recs WHERE court_id = ANY($1) AND status = 'PENDING'", [courts.map((c) => c.id)], db);
-    for (const r of recs) await q('INSERT INTO pricing_recs (id, court_id, data) VALUES ($1,$2,$3)', [r.id, r.courtId, JSON.stringify(r)], db);
-    return recs;
-  };
+  const generate = generatePricingRecs;
   app.post('/api/admin/pricing/generate', async (req) => {
     const c = await ctx(req);
     const recs = await tx((cl) => generate(c.courts, cl).then(async (r) => (await auditTx(cl, { type: 'admin', name: c.u.name }, 'PRICING_GENERATED', null, null, { facility_id: c.fid ?? null, count: r.length }), r)));
@@ -478,7 +478,7 @@ export async function adminRoutes(app: FastifyInstance) {
   // A busy Friday evening at one facility. It runs through the same booking, waitlist, audit and pricing code as everything else.
   app.post('/api/admin/demo/simulate-friday', async (req) => {
     const { u, scope, fid, courts: scoped } = await ctx(req);
-    const f = await q1<J>('SELECT * FROM facilities WHERE id = $1', [fid ?? (await redis.get(`kpi-facility:${u.id}`)) ?? '']) ?? (await q1<J>('SELECT * FROM facilities WHERE ($1::text[] IS NULL OR id = ANY($1)) ORDER BY name LIMIT 1', [scope]));
+    const f = await q1<J>('SELECT * FROM facilities WHERE id = $1', [fid ?? (await redis.get(`kpi-facility:${u.id}`)) ?? '']) ?? (await q1<J>('SELECT * FROM facilities WHERE ($1::text[] IS NULL OR id = ANY($1)) ORDER BY seq LIMIT 1', [scope]));
     if (!f) throw new HttpErr(404, 'NOT_FOUND', 'No facility to simulate');
     const courts = scoped.filter((c) => c.facility_id === f.id).length ? scoped.filter((c) => c.facility_id === f.id) : await q<CourtRow>('SELECT * FROM courts WHERE facility_id = $1', [f.id]);
     const now = Date.now();
@@ -577,12 +577,16 @@ export async function adminRoutes(app: FastifyInstance) {
     // Open in a local demo (one-click roles on). Anywhere else, only a super admin may wipe the data.
     if (!env.demoOneClick && need(req).role !== 'SUPER_ADMIN') throw new HttpErr(403, 'FORBIDDEN', 'Only a super admin can reset the data');
     await seedDatabase();
-    await jobs.obliterate({ force: true });
+    // Clear waiting and delayed jobs (old holds and reminders), but never delete a job a worker is running: that corrupts the queue.
+    await jobs.drain(true);
     await scheduleRecurring();
-    for (const pattern of ['lock:*', 'hold:*', 'kpi-facility:*', 'fc:*']) {
+    for (const pattern of ['lock:*', 'hold:*', 'fc:*']) {
       const keys = await redis.keys(pattern);
       if (keys.length) await redis.del(...keys);
     }
+    // Forget which facility each admin was looking at, but mark it so the page's next request (for whatever is still selected)
+    // is taken as the new starting point rather than counted as a switch.
+    for (const key of await redis.keys('kpi-facility:*')) await redis.set(key, '*', 'EX', 86400);
     return { ok: true };
   });
 

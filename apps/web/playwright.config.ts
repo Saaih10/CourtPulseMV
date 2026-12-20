@@ -8,8 +8,10 @@ const channel = process.env.PW_CHANNEL ?? 'chrome';
 
 export default defineConfig({
   testDir: './e2e',
+  // Real mode: load the app once first so Vite's cold start does not count against the first test.
+  globalSetup: process.env.E2E_REAL ? './e2e/warmup.ts' : undefined,
   timeout: 60_000,
-  expect: { timeout: 10_000 },
+  expect: { timeout: process.env.E2E_REAL ? 20_000 : 10_000 }, // real HTTP needs more headroom than the in-page demo
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,

@@ -64,6 +64,7 @@ export async function redistribute(courtId: string, start: number, end: number, 
     const top = ranked[0]!;
     const bookingId = `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const expires = Date.now() + HOLD_MIN * MIN;
+    await cl.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`court:${courtId}`]); // same per-court turn-taking as createBooking
     await cl.query('SAVEPOINT hold');
     try {
       const ref = (await import('../seed.js')).newRef();

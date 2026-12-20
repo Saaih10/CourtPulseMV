@@ -14,6 +14,9 @@ import { track } from '../domain/track.js';
 
 const DEFAULT_PREFS: Prefs = { sport: null, window: 'any', maxPrice: null };
 
+// Load tests register dozens of accounts from one address; they set RATE_LIMIT_SCALE to lift the per-route limits (default 1).
+const RL_SCALE = Math.max(1, Number(process.env.RATE_LIMIT_SCALE ?? 1) || 1);
+
 export async function playerRoutes(app: FastifyInstance) {
   // ---------------------------------------------------------------- auth
   app.get('/api/auth/me', async (req) => {
@@ -21,13 +24,13 @@ export async function playerRoutes(app: FastifyInstance) {
     const fids = u.role === 'USER' ? [] : (await facilityScope(u)) ?? (await q<{ id: string }>('SELECT id FROM facilities')).map((r) => r.id);
     return { user: { id: u.id, email: u.email, name: u.name, role: u.role, completedCount: u.completed, noShowCount: u.no_shows, facilityIds: u.role === 'SUPER_ADMIN' ? [] : fids, region: u.region } };
   });
-  app.post('/api/auth/login', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/api/auth/login', { config: { rateLimit: { max: 30 * RL_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const b = (req.body ?? {}) as J;
     const u = await login(String(b.email ?? ''), b.password == null ? null : String(b.password));
     startSession(app, reply, u.id);
     return { user: { email: u.email } };
   });
-  app.post('/api/auth/register', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/api/auth/register', { config: { rateLimit: { max: 20 * RL_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const b = (req.body ?? {}) as J;
     const u = await register(String(b.name ?? ''), String(b.email ?? ''), String(b.password ?? ''));
     startSession(app, reply, u.id);
@@ -199,7 +202,7 @@ export async function playerRoutes(app: FastifyInstance) {
     return { bookings: (await q<any>(`${BOOKING_SELECT} WHERE b.user_id = $1 ORDER BY b.start_at DESC LIMIT 200`, [u.id])).map(bookingView) };
   });
 
-  app.post('/api/bookings', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/api/bookings', { config: { rateLimit: { max: 600 * RL_SCALE, timeWindow: '1 minute' } } }, async (req, reply) => {
     const u = need(req);
     const b = (req.body ?? {}) as J;
     return idempotent(req, reply, u.id, async () => {
