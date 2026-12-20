@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { DAY, J, localDate, sha256 } from './core';
-import { FAC, RegionId, regionOf } from './catalog';
+import { FAC, PLAYERS, RegionId, regionOf } from './catalog';
 
 // ---------------------------------------------------------------- state
 export interface Booking {
@@ -30,6 +30,12 @@ export interface Notice {
 export interface Prefs { sport: 'FUTSAL' | 'BADMINTON' | 'TURF_FOOTBALL' | null; window: 'any' | 'morning' | 'afternoon' | 'evening'; maxPrice: number | null }
 export const DEFAULT_PREFS: Prefs = { sport: null, window: 'any', maxPrice: null };
 
+/** The accounts that ship with the demo. Anything else in ACCOUNTS was created through Create account. */
+export const BASE_ACCOUNTS = new Set(Object.keys(ACCOUNTS));
+
+/** Called after anything changes, so the browser build can save the state. A no-op in tests. */
+export const hooks = { changed: () => {} };
+
 /** The facility admin who looks after a region. */
 export const regionAdmin = (r: RegionId) => Object.values(ACCOUNTS).find((a) => a.role === 'ADMIN' && a.region === r)?.name ?? null;
 
@@ -49,6 +55,8 @@ export const S = {
   /** Salted password hashes for accounts created through Create account. The built-in sample accounts have none. */
   creds: new Map<string, { salt: string; hash: string }>(),
   loginFails: new Map<string, { n: number; until: number }>(),
+  /** Show-up record for accounts (sample players keep theirs on the PLAYERS list). */
+  stats: new Map<string, { completed: number; noShows: number }>(),
   seq: 1,
   done: new Set<string>(),
   lastKpiFacility: null as string | null,
@@ -82,8 +90,22 @@ export function notify(userId: string, kind: string, subject: string, body: stri
   const now = Date.now();
   const status = o.sendAt && o.sendAt > now ? 'scheduled' : 'sent';
   const base = { userId, at: now, kind, subject, body, status: status as Notice['status'], ...(o.sendAt ? { sendAt: o.sendAt } : {}) };
+  hooks.changed();
   S.notices.push({ id: `n${S.seq++}`, channel: 'email', to: hit[0], ...base });
   if (o.sms) S.notices.push({ id: `n${S.seq++}`, channel: 'sms', to: '+960 7•• ••••', ...base, body: body.length > 140 ? `${body.slice(0, 137)}…` : body });
+}
+
+/** Adds one to a player's completed sessions or no-shows. This is what feeds waitlist priority and the player's Settings. */
+export function bumpStat(userId: string, key: 'completed' | 'noShows') {
+  const sample = PLAYERS.find((p) => p.id === userId);
+  if (sample) sample[key]++;
+  else {
+    const start = userId === ME.id ? { completed: ME.completed, noShows: ME.noShows } : userId === 'me' ? { completed: 22, noShows: 0 } : { completed: 0, noShows: 0 };
+    const s = S.stats.get(userId) ?? start;
+    s[key]++;
+    S.stats.set(userId, s);
+  }
+  if (userId === ME.id) ME[key]++;
 }
 
 export const ref = () => {
@@ -130,6 +152,7 @@ export function audit(actor: { type: string; name?: string | null }, event: stri
   const at = Date.now();
   const e = { chain, bookingId, courtId, event, actorType: actor.type, actorName: actor.name ?? null, payload, at };
   S.audit.push({ id: S.audit.length + 1, ...e, prev, hash: entryHash(prev, e) });
+  hooks.changed();
 }
 /** Re-hashes every chain from its first entry. Returns the ids of entries whose link or hash does not match. */
 export function verifyAudit() {

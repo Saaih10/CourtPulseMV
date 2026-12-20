@@ -19,6 +19,8 @@ Priority 1 is the core claim, so it goes first.
 | US-10 | As an admin I can export booking reports | 2 | Done (CSV) |
 | US-11 | As an admin I can check players in and verify the audit log | 2 | Done |
 | US-12 | As an admin I see how many cancelled slots were recovered | 3 | Done |
+| US-14 | As an admin, unattended bookings are marked as no-shows automatically and count against the player | 2 | Done |
+| US-15 | As a participant, my account and bookings survive a page reload | 2 | Done (same day, browser storage) |
 | US-13 | A real server, database and hosted deployment | out of scope for the local demo | Not built |
 
 ## Sprint plan template

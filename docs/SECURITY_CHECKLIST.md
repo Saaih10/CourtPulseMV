@@ -16,7 +16,7 @@ Scope: the CourtPulse MV local demo. Its backend runs in the browser against sam
 | A10 | Server-side request forgery | Not applicable | The demo makes no server-side requests. The Google Calendar link is built from the booking and opened by the user's browser. | n/a |
 
 ## Known limits to state in the report
-1. **Accounts are not persisted.** They exist in memory and reset on reload, by design.
+1. **Accounts live in the browser only.** They are saved in this browser's IndexedDB for the rest of the day (password hashes included) and are never sent anywhere. Anyone with access to the browser profile can read them, so a real deployment keeps them on a server.
 2. **The demo password** for the built-in sample accounts is blank on purpose (one-click roles), and `demo1234` also works. Never describe these as secure accounts.
 3. **The QR key is public** in the client bundle. A real deployment keeps it on the server.
 4. **No rate limiting** beyond the sign-in lock-out.

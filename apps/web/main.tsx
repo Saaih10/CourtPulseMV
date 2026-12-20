@@ -33,6 +33,7 @@ import Checkin from './app/(app)/admin/checkin/page';
 import Settings from './app/(app)/settings/page';
 import Login from './app/login/page';
 import { useLoc } from '@/lib/router';
+import { restoreDemo } from '@/lib/demo';
 
 const PAGES: Record<string, () => React.ReactElement> = {
   '/': () => <Discover />,
@@ -54,12 +55,16 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
+async function boot() {
+  await restoreDemo(); // pick up today's saved state before anything reads it
+  createRoot(document.getElementById('root')!).render(
   <Providers>
     <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">Skip to content</a>
     <App />
   </Providers>,
-);
+  );
+}
+void boot();
 
 // Installable PWA: register the offline shell where service workers are allowed (https or localhost, not a sandboxed preview).
 if ('serviceWorker' in navigator && !import.meta.env.DEV) {

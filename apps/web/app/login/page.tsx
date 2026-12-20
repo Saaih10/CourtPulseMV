@@ -66,7 +66,7 @@ function AccountForm() {
       <button type="submit" disabled={busy} className="flex h-11 items-center justify-center rounded-md bg-primary text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-70">
         {busy ? 'Please wait…' : mode === 'up' ? 'Create account' : 'Sign in'}
       </button>
-      <p className="text-xs text-ink-2">Accounts exist only in this browser and reset when you reload. The sample roles below need no password.</p>
+      <p className="text-xs text-ink-2">Accounts and bookings are saved in this browser for the rest of the day, or until you press Reset. The sample roles below need no password.</p>
     </form>
   );
 }
@@ -122,7 +122,7 @@ function DemoLogin() {
             </button>
           ))}
         </div>
-        <p className="mt-6 text-[13px] text-[#94A3B8]">Sample data only. Everything runs in your browser and resets when you reload.</p>
+        <p className="mt-6 text-[13px] text-[#94A3B8]">Sample data only. Everything runs and is saved in this browser. Press Reset in the demo bar to start over.</p>
       </div>
     </main>
   );

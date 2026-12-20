@@ -113,7 +113,7 @@ export interface AvailabilityEvent {
 }
 export interface UserEvent {
   userId: string;
-  kind: 'WAITLIST_OFFER' | 'WAITLIST_OFFER_EXPIRED' | 'BOOKING_UPDATED';
+  kind: 'WAITLIST_OFFER' | 'WAITLIST_OFFER_EXPIRED' | 'BOOKING_UPDATED' | 'BOOKING_NO_SHOW';
   data: Record<string, string>;
   at: string;
 }

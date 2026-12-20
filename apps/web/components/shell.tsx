@@ -422,6 +422,7 @@ function SignedInShell({ me, children }: { me: Me; children: ReactNode }) {
     () =>
       stream.onUser((e) => {
         if (e.kind === 'WAITLIST_OFFER') toast({ kind: 'hold', title: 'A cancelled slot opened for you', body: 'Claim it on Waitlists before the hold runs out.' });
+        if (e.kind === 'BOOKING_NO_SHOW') toast({ kind: 'info', title: 'A booking was marked as a no-show', body: 'You did not check in on time. No-shows lower your waitlist priority.' });
         if (e.kind === 'WAITLIST_OFFER_EXPIRED') toast({ kind: 'info', title: 'Your hold expired', body: 'The slot moved to the next player.' });
         void mutate('/api/waitlist');
         void mutate('/api/bookings');

@@ -252,7 +252,7 @@ export default function DiscoverPage() {
                 <div className="flex flex-col gap-1.5">
                   <span className="text-xs font-semibold text-ink-2">Sort by</span>
                   <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 rounded-md border border-line-strong bg-card px-2 text-[13px]">
-                    <option value="match">Best match (AI)</option>
+                    <option value="match">Best match</option>
                     <option value="distance">Distance</option>
                     <option value="price">Price</option>
                     <option value="availability">Availability</option>
@@ -296,7 +296,7 @@ export default function DiscoverPage() {
               </strong>{' '}
               {freeAtTime < total ? 'Full courts show the nearest free time instead.' : 'Pick the one that suits you.'}
             </span>
-            <span className="text-xs max-sm:hidden">{recRes.data.engine === 'ai' ? 'Ranked by AI (preview)' : 'Offline ranking (the AI service is slow or unavailable)'}</span>
+            <span className="text-xs max-sm:hidden">{recRes.data.engine === 'ai' ? 'Ranked by match score' : 'Basic ranking (match scoring is unavailable)'}</span>
           </div>
         )}
 
@@ -485,7 +485,7 @@ export default function DiscoverPage() {
                   {rec?.alternativeStart && (
                     <Button size="md" onClick={() => setTime(rec.alternativeStart!)}>
                       <Icon name="sparkles" size={14} className="text-teal" />
-                      Try {rec.alternativeStart} instead (AI pick)
+                      Try {rec.alternativeStart} instead (best match)
                     </Button>
                   )}
                 </>

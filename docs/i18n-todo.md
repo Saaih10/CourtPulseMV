@@ -9,11 +9,12 @@ Please have a native speaker review the existing strings and translate these new
 | Where | English |
 | --- | --- |
 | Top bar | Live · Connecting… · Reconnecting… |
-| Discover | Ranked by AI (preview) · Filters · slots left · Your preferred sport · Within your budget |
+| Discover | Ranked by match score · Basic ranking (match scoring is unavailable) · Best match · Filters · slots left · Your preferred sport · Within your budget |
 | Court drawer | earlier times have passed · Hide times that have passed · No time selected |
 | Navigation | Manage · Book courts · Operations hub (label exists; check wording) |
 | Sign in | Sign in · Create account · Full name · Email · Password · Or try a sample role |
 | Settings | Your preferences · Favourite sport · Usual time of day · Budget per hour (MVR, optional) · Save preferences · Notifications outbox · Simulated: nothing is sent |
+| Persistence and no-shows | Accounts and bookings are saved in this browser for the rest of the day, or until you press Reset · Sample data only. Everything runs and is saved in this browser. Press Reset in the demo bar to start over · A booking was marked as a no-show · You did not check in on time. No-shows lower your waitlist priority. |
 | Admin | Export bookings (CSV) · Cancelled slots recovered (30 days) · offered to the waitlist |
 
 ## How to check

@@ -59,6 +59,17 @@ export function resetCatalog() {
   facById.clear();
   for (const f of FAC) facById.set(f.id, f);
 }
+/** Replaces the facilities and courts with a saved copy (restoring the demo after a reload). */
+export function setCatalog(fac: Facility[], courts: Court[]) {
+  FAC.length = 0;
+  FAC.push(...fac);
+  COURTS.length = 0;
+  COURTS.push(...courts);
+  courtById.clear();
+  for (const c of COURTS) courtById.set(c.id, c);
+  facById.clear();
+  for (const f of FAC) facById.set(f.id, f);
+}
 export const FRI_FROM = 690;
 export const FRI_TO = 810;
 
@@ -69,6 +80,13 @@ export const PLAYERS = Array.from({ length: 80 }, (_, i) => ({
   completed: 4 + ((i * 7) % 30),
   noShows: i % 9 === 0 ? 3 : i % 5 === 0 ? 1 : 0,
 }));
+
+const BASE_PLAYERS = PLAYERS.map((p) => ({ ...p }));
+/** Puts every sample player's show-up record back as it was at load (the demo's Reset button). */
+export function resetPlayers() {
+  PLAYERS.length = 0;
+  PLAYERS.push(...BASE_PLAYERS.map((p) => ({ ...p })));
+}
 
 export function demand(sport: Sport, dow: number, hour: number) {
   const weekend = dow === 5 || dow === 6;

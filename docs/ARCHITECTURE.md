@@ -13,7 +13,7 @@ Browser
 
 - **Vite** bundles everything into `apps/web/dist/index.html` with `vite-plugin-singlefile`: scripts, styles, fonts and map images are inlined, so the file runs from any host or a sandboxed frame.
 - **Routing** is in memory (`lib/router.ts`) and mirrored to a plain `#hash` (`#bookings`, `#waitlists`, `#admin`, `#checkin`, `#settings`) so pages can be linked and the back button works.
-- **Storage:** nothing is persisted. Reloading or pressing Reset regenerates the sample data. Light preferences (rail collapsed, waitlist preferences) use `localStorage` when the browser allows it and fall back to memory.
+- **Storage:** the whole demo state (bookings, waitlists, audit log, accounts, preferences, outbox, catalogue) is saved to the browser's IndexedDB a moment after each change (`lib/demo/snapshot.ts` and `persist.ts`) and restored on the next load, but only if it was saved earlier on the same local day and within 12 hours, because the sample data is built around "now". Pressing Reset or opening the app on a new day regenerates it. Light preferences (rail collapsed, waitlist preferences) use `localStorage` when the browser allows it and fall back to memory.
 
 ## The in-browser backend (`lib/demo/`)
 
@@ -43,6 +43,7 @@ Slots sit on a fixed hourly grid from 07:00, so on Fridays the 11:30–13:30 pra
 | --- | --- |
 | Accounts | `POST /api/auth/register` validates name, email and password, stores a salted SHA-256 hash in `S.creds` (never the password), and signs the player in. `POST /api/auth/login` needs the password for created accounts; the built-in sample accounts also sign in with no password. Wrong password and unknown email return the same 401. Five failures lock the email for five minutes (429) |
 | Notifications | `notify()` in `state.ts` queues an email, and an SMS for urgent events, when a booking is confirmed or cancelled, a waitlist slot is offered, or a hold expires. A booking also queues a reminder marked *scheduled* for one hour before the start. Read with `GET /api/notifications`. A real system would hand these to a mail and SMS gateway |
+| No-shows | `sweepNoShows()` (`noshow.ts`) turns a confirmed booking into `NO_SHOW` once 15 minutes have passed since its start without a check-in (the same window the scanner enforces). It writes a `STATUS_NO_SHOW` audit entry by the system worker, adds to the player's no-show count (sample players, or accounts through `S.stats`), queues a notification and emits a live event. Demo fixtures (ids starting `b-demo`) are skipped so the sample QR pass keeps working. A check-in adds one completed session. It is a scheduled job in a real deployment; the demo calls it before each request and every 30 seconds |
 | Preferences | `PUT /api/preferences` (sport, time of day, budget) is validated and added to the recommendation score with matching reasons |
 | Report | `GET /api/admin/bookings.csv` is scoped to the admin's facilities and a date range, neutralises formula characters, and writes a `REPORT_EXPORTED` audit entry |
 | Backfill | `/api/admin/kpis` returns `backfill`: cancelled slots in 30 days, waitlist offers, and cancelled slots that were booked again |

@@ -25,7 +25,7 @@ pnpm preview      # serves the build on http://localhost:3000
 A **local college prototype**. The user interface calls `/api/*` and opens a live event stream exactly as it would against a real server, but a sample-data backend inside the page answers. That means:
 
 - **Real in the demo:** the booking rules (no double bookings, 409 on overlap), waitlist with 15-minute holds, signed single-use QR passes, the hash-chained audit log, forecasting, pricing advice, accounts with salted password hashes, a simulated notification outbox, CSV reports.
-- **Not real:** there is no database, no server, no email or SMS gateway and no cloud hosting. State resets when the page reloads. Read [docs/MODEL_CARD.md](docs/MODEL_CARD.md) for what the "AI" does, and [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) for how each requirement in the proposal maps to the code, with its limits.
+- **Not real:** there is no database, no server, no email or SMS gateway and no cloud hosting. State is saved in your browser (IndexedDB) for the rest of the day, so a reload keeps your account, bookings and preferences; Reset or a new day starts from fresh sample data. There is no shared server copy. Read [docs/MODEL_CARD.md](docs/MODEL_CARD.md) for what the "AI" does, and [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) for how each requirement in the proposal maps to the code, with its limits.
 
 ## What you can do
 
@@ -33,7 +33,7 @@ The first screen offers sign in, create account, or a one-click role picker. Pic
 
 | Role | Sample person | Try |
 | --- | --- | --- |
-| Player | Aisha Rasheed | Search courts, see AI picks, book a slot, show a QR pass, join a waitlist and claim a live offer, cancel |
+| Player | Aisha Rasheed | Search courts, see recommended courts, book a slot, show a QR pass, join a waitlist and claim a live offer, cancel |
 | Facility admin | Ibrahim Naseem (Hulhumalé Futsal Arena and Central Park) | Admin hub tabs: Overview (KPIs, heat map drill-down), Forecast (re-run, backtest), Pricing (approve or dismiss advisory changes), Check-in & audit (scan, paste a pass code, type a booking reference, **Use a sample pass**, verify the audit log) |
 | Super admin | Mariyam Shifa (all seven facilities) | Switch facility, generate pricing, check in at any facility, audit |
 
@@ -42,7 +42,7 @@ The first screen offers sign in, create account, or a one-click role picker. Pic
 - **Prayer closure vs 0% demand:** on the heat map, Friday 11:30–13:30 is a dotted indigo "Prayer" cell with its own legend entry, so a closed hour never reads as an empty one.
 - **Hold countdowns:** every waitlist timer, "Hold ends" time and badge is derived from one expiry timestamp, so the minutes left and the clock time cannot disagree.
 - **Guided tour:** the demo bar stays one line. The **Guided tour** button opens a panel with five steps per role, each with a hint and a link to the right page; a "Next:" shortcut sits in the bar on wide screens. A step ticks off only when you do it (the pass that pops up after booking doesn't count as "Show your QR pass").
-- **Reset:** puts the sample data and tour back to the start. Reloading the page does the same.
+- **Reset:** puts the sample data and tour back to the start. A reload keeps your data (see above); only Reset or a new day starts over.
 - **Live waitlist offers:** join a full slot where you would be first in line, and the current holder cancels about 7 seconds later. The offer arrives live with a 15-minute countdown.
 - **Front-desk booking (walk-in and phone):** on Check-in & audit, an admin books a free slot for a player at the desk (today or tomorrow, logged as `BOOKING_WALK_IN`) or for a caller on the phone (any day in the 14-day window, needs a 7-digit Maldivian number, confirmed rather than checked in, logged as `BOOKING_PHONE` with only the last four digits). Both use the same overlap check as online booking and show the amount to collect in MVR.
 - **Regional admins and Facilities & courts:** there is one facility admin per region (Hulhumalé, covering Phases 1 and 2, and Malé), and each manages only the facilities in their own region. The Super Admin manages both. The admin hub's Facilities & courts tab lets an admin add and edit facilities (name, island, address) and courts (name, surface, indoor or outdoor, opening hours, base rate in MVR). A court's sport is fixed once created. Opening hours cannot be cut past a booking that already exists, and old bookings keep the price they were booked at. Every change is written to the hash-chained audit log under the admin's name (`FACILITY_CREATED`, `FACILITY_UPDATED`, `COURT_CREATED`, `COURT_UPDATED`). Reset restores the sample catalogue.
@@ -58,6 +58,8 @@ The first screen offers sign in, create account, or a one-click role picker. Pic
 - Calendar export downloads an `.ics` file; Google Calendar opens in a new tab.
 - **Accounts:** create an account (name, email, a password with 8+ characters including a letter and a number) or sign in. Passwords are stored as salted hashes; five wrong attempts lock the account for five minutes; the error never says whether the email exists.
 - **Notifications outbox (simulated):** Settings shows every email and text the system would send for a booking, cancellation, waitlist offer, expired hold, plus a scheduled one-hour reminder. Nothing is actually sent.
+- **Automatic no-shows:** a booking that is not checked in within 15 minutes of its start becomes a no-show. It is written to the audit log, counted against the player (which lowers their waitlist priority), added to the no-show rate on the admin hub, and the player is told. A check-in counts as a completed session. In a real deployment this is a scheduled job; in the demo it runs before every request and every 30 seconds.
+- **Saved in your browser:** accounts, bookings, waitlists, preferences, the outbox and the audit log survive a reload for the rest of the day. Reset or a new day starts again from fresh sample data.
 - **Preferences:** Settings lets a player set a favourite sport, usual time of day and budget. Discover ranks matching courts higher and says why.
 - **Bookings report:** admins export a facility's bookings as CSV (last 30 days and the next 14). Each export is written to the audit log.
 - **Backfill metric:** the Operations hub shows how many cancelled slots in the last 30 days were booked again, and how many waitlist offers went out.

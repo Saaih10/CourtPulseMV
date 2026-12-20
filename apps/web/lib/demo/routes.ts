@@ -5,7 +5,8 @@ import { slotTimeline } from './timeline';
 import { simulateBusyFriday } from './scenario';
 import { DAY, HOUR, J, MIN, dowOf, hm, iso, localDate, localMin, localToUtc, sha256 } from './core';
 import { COURTS, Court, FAC, FRI_FROM, FRI_TO, ISLAND_CENTER, PLAYERS, REGIONS, RegionId, SURFACES, courtById, facById, regionOf } from './catalog';
-import { ACCOUNTS, Booking, DEFAULT_PREFS, Entry, HttpErr, ME, S, ACTIVE, audit, fmtWhen, inScope, index, me, need, needAdmin, notify, overlaps, pushB, ref, regionAdmin, scopeOf, track, uid, verifyAudit } from './state';
+import { sweepNoShows } from './noshow';
+import { ACCOUNTS, Booking, DEFAULT_PREFS, Entry, HttpErr, ME, S, ACTIVE, audit, bumpStat, fmtWhen, inScope, index, me, need, needAdmin, notify, overlaps, pushB, ref, regionAdmin, scopeOf, track, uid, verifyAudit } from './state';
 import { availability } from './events';
 import { bookingView, dist, priceFor, templates } from './views';
 import { expireHold, playerOf, redistribute } from './waitlist';
@@ -44,6 +45,7 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
   const q = Object.fromEntries(url.searchParams);
   const m = (re: RegExp) => p.match(re);
   let mm: RegExpMatchArray | null;
+  sweepNoShows(); // the scheduled job, run lazily so it behaves the same with or without a timer
 
   // auth
   if (p === '/api/auth/me') {
@@ -55,8 +57,9 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
     ME.id = ACCOUNTS[email]!.id;
     ME.name = ACCOUNTS[email]!.name;
     ME.email = email;
-    ME.completed = registered ? 0 : 22; // a new account has no show-up history yet
-    ME.noShows = 0;
+    const st = S.stats.get(ME.id);
+    ME.completed = st ? st.completed : registered ? 0 : 22; // a new account has no show-up history yet
+    ME.noShows = st ? st.noShows : 0;
   };
   if (p === '/api/auth/login' && method === 'POST') {
     const email = String(body.email ?? '').trim().toLowerCase();
@@ -621,6 +624,7 @@ async function route(method: string, url: URL, body: J): Promise<[number, J | st
         b.status = 'CHECKED_IN';
         b.checkedInAt = Date.now();
         audit({ type: 'admin', name: u.name }, 'STATUS_CHECKED_IN', b.courtId, b.id, { ref: b.ref, from: 'CONFIRMED', to: 'CHECKED_IN', via });
+        bumpStat(b.userId, 'completed');
         track('checked-in');
         return [200, { result: 'CHECKED_IN', booking: bookingView(b) }] as [number, J];
       };

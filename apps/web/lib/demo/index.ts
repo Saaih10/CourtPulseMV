@@ -12,19 +12,30 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { J } from './core';
-import { ACCOUNTS, S } from './state';
-import { REGIONS, resetCatalog } from './catalog';
+import { ACCOUNTS, ME, S } from './state';
+import { REGIONS, resetCatalog, resetPlayers } from './catalog';
 import { DemoEventSource } from './events';
 import { facilityCourts } from './analytics';
 import { generate } from './seed';
 import { generatePricing } from './pricing';
 import { handle } from './routes';
+import { hooks } from './state';
+import { sweepNoShows } from './noshow';
+import { exportState, importState, isUsable } from './snapshot';
+import { loadSnapshot, saveSnapshot } from './persist';
 export { demoProgress } from './state';
 import { HttpErr } from './state';
 
 // ---------------------------------------------------------------- install
 function seed() {
   resetCatalog();
+  resetPlayers();
+  S.stats = new Map();
+  if (S.session) {
+    // whoever is signed in starts again with the sample show-up record (a created account starts at zero)
+    ME.completed = S.creds.has(S.session) ? 0 : 22;
+    ME.noShows = 0;
+  }
   S.bookings = [];
   S.byKey = new Map();
   S.entries = [];
@@ -42,9 +53,25 @@ function seed() {
 /** Put the sample data back as it was at load, keeping whoever is signed in. */
 export function resetDemo() {
   seed();
+  scheduleSave();
   try {
     window.dispatchEvent(new CustomEvent('cp-demo', { detail: 'reset' }));
   } catch {}
+}
+
+// Saved to the browser a moment after the last change, so a reload picks up where you were.
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleSave() {
+  if (typeof window === 'undefined') return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void saveSnapshot(exportState()), 600);
+}
+/** Loads the saved state from earlier today if there is one. Call before the first render. */
+export async function restoreDemo(): Promise<boolean> {
+  const snap = await loadSnapshot();
+  if (!isUsable(snap)) return false;
+  importState(snap);
+  return true;
 }
 
 let installed = false;
@@ -52,6 +79,10 @@ export function installDemo() {
   if (installed || typeof window === 'undefined') return;
   installed = true;
   seed();
+  hooks.changed = scheduleSave;
+  setInterval(() => {
+    if (sweepNoShows()) scheduleSave();
+  }, 30_000);
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -69,6 +100,7 @@ export function installDemo() {
     const idemKey = new Headers(init?.headers).get('idempotency-key') ?? undefined;
     try {
       const [status, data, replay] = await handle(method, url, body, idemKey);
+      if (method !== 'GET') scheduleSave();
       return new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'content-type': typeof data !== 'string' ? 'application/json' : url.pathname.endsWith('.csv') ? 'text/csv' : 'text/calendar', ...(replay ? { 'idempotent-replay': 'true' } : {}) } });
     } catch (err) {
       const e = err instanceof HttpErr ? err : new HttpErr(500, 'INTERNAL', String((err as Error)?.message ?? err));

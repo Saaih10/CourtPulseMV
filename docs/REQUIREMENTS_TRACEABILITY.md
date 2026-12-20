@@ -12,6 +12,8 @@ Maps every item in the project proposal to what exists, where, and how it is che
 | AI recommendations (preferences, history, proximity) | Prototype | `routes.ts` recommendations, Settings | `features.test.ts`. Rule-based, see [MODEL_CARD.md](MODEL_CARD.md) |
 | QR verification | Done | `qr.ts`, `checkin-audit.tsx` | `security.test.ts` (tamper, replay, forge) |
 | Admin dashboard, reports, heat map, forecast, pricing | Done | `admin/page.tsx`, `forecast.ts`, `pricing.ts` | `api.test.ts`, `features.test.ts` (CSV, backfill) |
+| No-show handling and show-up record | Done | `noshow.ts`, `bumpStat` in `state.ts` | `noshow.test.ts` (grace window, audit entry, waitlist priority, KPI) |
+| Persistence across reloads | Prototype | `snapshot.ts`, `persist.ts` | `persistence.test.ts`. Browser storage only, same day, 12-hour limit |
 | Notification engine | Prototype | `notify()` in `state.ts`, Settings outbox | `features.test.ts`. Simulated; nothing is sent |
 | Calendar integration (ICS, Google) | Done | `routes.ts` ics and calendar-links | `api.test.ts` |
 
