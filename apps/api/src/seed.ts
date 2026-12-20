@@ -100,7 +100,7 @@ export async function seedDatabase(now = Date.now()) {
   const sampleHash = env.demoOneClick ? null : await hash(env.samplePassword, ARGON);
   const rows = generate(now);
   await tx(async (c) => {
-    await c.query('TRUNCATE bookings, waitlist_entries, audit_log, rate_rules, pricing_recs, notifications, preferences, qr_scans, idempotency_keys');
+    await c.query('TRUNCATE bookings, waitlist_entries, audit_log, rate_rules, pricing_recs, notifications, preferences, qr_scans, idempotency_keys, demo_progress');
     await c.query('DELETE FROM courts');
     await c.query('DELETE FROM facilities');
     await c.query("UPDATE users SET completed = 0, no_shows = 0, failed_logins = 0, locked_until = NULL WHERE id NOT LIKE 'p%' AND id NOT IN ('me','u-admin','u-admin-male','u-super')");
@@ -117,6 +117,10 @@ export async function seedDatabase(now = Date.now()) {
          ON CONFLICT (id) DO UPDATE SET completed = EXCLUDED.completed, no_shows = EXCLUDED.no_shows`,
         [p.id, `${p.id}@players.courtpulse.mv`, p.name, p.completed, p.noShows],
       );
+    }
+    // Walk-in and phone bookings belong to these two placeholder accounts; the real name is kept on the booking itself.
+    for (const g of [{ id: 'walk-in', name: 'Walk-in guest' }, { id: 'phone-guest', name: 'Phone guest' }]) {
+      await c.query("INSERT INTO users (id, email, name, role, can_login) VALUES ($1,$2,$3,'USER',false) ON CONFLICT (id) DO NOTHING", [g.id, `${g.id}@guests.courtpulse.mv`, g.name]);
     }
     for (const f of FAC) await c.query('INSERT INTO facilities (id, name, island, address, lat, lng) VALUES ($1,$2,$3,$4,$5,$6)', [f.id, f.name, f.island, f.address, f.lat, f.lng]);
     for (const k of COURTS) await c.query('INSERT INTO courts (id, facility_id, name, sport, surface, indoor, rate, opens, closes, pop) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [k.id, k.facilityId, k.name, k.sport, k.surface, k.indoor, k.rate, k.opens, k.closes, k.pop]);

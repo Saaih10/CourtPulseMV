@@ -10,6 +10,7 @@ import { DAY, J, MIN, dowOf, hm, iso, localDate, localToUtc } from '../time.js';
 import { ACTIVE, BOOKING_SELECT, bookingView, cancelBooking, createBooking, getBooking } from '../domain/bookings.js';
 import { CourtRow, getCourt, loadRules, priceFor, templates } from '../domain/pricing.js';
 import { Candidate, Prefs, rank } from '../domain/recommend.js';
+import { track } from '../domain/track.js';
 
 const DEFAULT_PREFS: Prefs = { sport: null, window: 'any', maxPrice: null };
 
@@ -203,6 +204,7 @@ export async function playerRoutes(app: FastifyInstance) {
     const b = (req.body ?? {}) as J;
     return idempotent(req, reply, u.id, async () => {
       const row = await createBooking({ userId: u.id, actor: { type: 'user', name: u.name }, courtId: String(b.courtId ?? ''), start: Date.parse(b.start), durationMinutes: b.durationMinutes === 90 ? 90 : 60, source: 'DIRECT', enforceCap: true });
+      void track(u.id, 'booked');
       return { status: 201, data: { booking: bookingView(row) } };
     });
   });
@@ -214,6 +216,7 @@ export async function playerRoutes(app: FastifyInstance) {
       const b = await getBooking(id);
       if (!b || b.user_id !== u.id) throw new HttpErr(404, 'NOT_FOUND', 'Booking not found');
       await cancelBooking(b, u.name);
+      void track(u.id, 'cancelled');
       return { status: 200, data: { booking: bookingView((await getBooking(id))!) } };
     });
   });
@@ -223,6 +226,7 @@ export async function playerRoutes(app: FastifyInstance) {
     const b = await getBooking((req.params as J).id);
     if (!b || b.user_id !== u.id || b.status !== 'CONFIRMED') throw new HttpErr(409, 'NOT_CHECKABLE', 'This booking has no active pass');
     const { token, payload } = signQr(b.id, u.id);
+    if (!(req.query as J).auto) void track(u.id, 'pass-opened'); // the pass that pops up right after booking does not count; opening it yourself does
     return { token, expiresAt: iso(payload.exp * 1000), refreshAfterSeconds: Math.min(60, PASS_SECONDS), checkInOpensAt: iso(b.start_at.getTime() - 15 * MIN), checkInClosesAt: iso(b.start_at.getTime() + 15 * MIN) };
   });
 

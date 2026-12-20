@@ -25,7 +25,7 @@ export async function sweepNoShows(): Promise<number> {
     );
     for (const b of rows) {
       await auditTx(cl, { type: 'worker' }, 'STATUS_NO_SHOW', b.court_id, b.id, { ref: b.ref, from: 'CONFIRMED', to: 'NO_SHOW', grace_minutes: GRACE_MIN });
-      await q('UPDATE users SET no_shows = no_shows + 1 WHERE id = $1', [b.user_id], cl);
+      await q("UPDATE users SET no_shows = no_shows + 1 WHERE id = $1 AND id NOT IN ('walk-in','phone-guest')", [b.user_id], cl);
     }
     return rows;
   });

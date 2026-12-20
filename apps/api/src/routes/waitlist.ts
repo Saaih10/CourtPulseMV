@@ -10,6 +10,7 @@ import { cancelHold, jobs, scheduleRedistribute } from '../queue.js';
 import { J, MIN, iso } from '../time.js';
 import { ACTIVE, bookingView, getBooking } from '../domain/bookings.js';
 import { priority, expireHold } from '../domain/waitlist.js';
+import { track } from '../domain/track.js';
 
 const demoHolder = process.env.DEMO_SIMULATE_HOLDER !== '0';
 
@@ -74,6 +75,7 @@ export async function waitlistRoutes(app: FastifyInstance) {
     const position = queue.findIndex((x) => x.id === id) + 1;
     // Demo preview: a sample player holding the slot cancels a few seconds after you join first in line, so the live offer can be seen.
     if (demoHolder && position === 1 && holder.status === 'CONFIRMED' && !holder.can_login) await jobs.add('demo-holder-cancels', { bookingId: holder.id }, { delay: 7000, removeOnComplete: true, removeOnFail: 50 });
+    void track(u.id, 'waitlist-joined');
     return reply.code(201).send({ entry: { id, position, queueLength: queue.length } });
   });
 
@@ -96,6 +98,7 @@ export async function waitlistRoutes(app: FastifyInstance) {
         throw new HttpErr(410, 'OFFER_EXPIRED', 'This offer has expired and moved to the next player');
       }
       await cancelHold(claimed.id);
+      void track(u.id, 'offer-claimed');
       void availability(claimed.court_id, claimed.start_at, claimed.end_at, 'BOOKED');
       const b = (await getBooking(claimed.id))!;
       await notify(u.id, 'BOOKING_CONFIRMED', `Booking confirmed: ${b.court_name}, ${fmtWhen(b.start_at)}`, `You claimed the waitlist slot. Booking ${b.ref} is confirmed for ${fmtWhen(b.start_at)}. Pay ${b.price} MVR at the desk.`, { sms: true });

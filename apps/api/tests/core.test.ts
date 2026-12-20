@@ -159,10 +159,10 @@ describe('waitlist cascade through the background worker', () => {
       }
       return null;
     };
-    expect(await waitFor(w1)).toBeTruthy();
+    expect(await waitFor(w1!)).toBeTruthy();
     const entry = (await call(c.app, 'GET', '/api/waitlist', { as: w1 })).body.entries.find((e: any) => e.status === 'OFFERED');
     expect((await call(c.app, 'POST', `/api/waitlist/${entry.id}/decline`, { as: w1 })).status).toBe(200);
-    expect(await waitFor(w2), 'the offer cascaded to the second player').toBeTruthy();
+    expect(await waitFor(w2!), 'the offer cascaded to the second player').toBeTruthy();
   });
 });
 
